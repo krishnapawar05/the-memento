@@ -131,6 +131,9 @@ function startDetachedPgCtl(pgCtl) {
 
 async function main() {
   const mode = process.argv[2] ?? "ensure";
+  if (mode === "ensure" && process.env.RAILWAY_ENVIRONMENT_ID) {
+    return;
+  }
   const target = readDatabaseTarget();
   const isManagedLocal =
     Boolean(target) &&

@@ -2,7 +2,6 @@
   "$schema": "https://railway.com/railway.schema.json",
   "build": { "buildCommand": "npm run build" },
   "deploy": {
-    "preDeployCommand": ["node scripts/railway-predeploy.mjs"],
     "startCommand": "npm start",
     "healthcheckPath": "/api/v1/health/ready",
     "healthcheckTimeout": 120,

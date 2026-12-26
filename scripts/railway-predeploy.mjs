@@ -1,5 +1,9 @@
 import { spawnSync } from "node:child_process";
 
+if (process.argv.includes("--if-railway") && !process.env.RAILWAY_ENVIRONMENT_ID) {
+  process.exit(0);
+}
+
 const mode = process.env.NODE_ENV ?? "development";
 const npmCmd = process.platform === "win32" ? "npm.cmd" : "npm";
 
