@@ -1,0 +1,138 @@
+.marketing-page {
+  padding-bottom: var(--section-gap);
+  display: grid;
+  gap: 1.75rem;
+  min-width: 0;
+}
+
+.marketing-section {
+  display: grid;
+  gap: 1rem;
+}
+
+.marketing-page .eyebrow,
+.account-panel .eyebrow {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+}
+
+.marketing-page .eyebrow svg,
+.account-panel .eyebrow svg {
+  flex: none;
+}
+
+.flash-banner {
+  background: var(--charcoal);
+  color: var(--warm-ivory);
+  padding: clamp(1.5rem, 4vw, 2.5rem);
+  display: grid;
+  gap: 1rem;
+}
+
+.flash-banner .eyebrow {
+  color: var(--muted-gold);
+}
+
+.flash-banner h2 {
+  font-size: clamp(1.9rem, 4vw, 3rem);
+}
+
+.flash-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
+  gap: 1rem;
+}
+
+.flash-card {
+  border: 1px solid #4a4038;
+  padding: 1.25rem;
+  display: grid;
+  gap: 0.65rem;
+  align-content: start;
+}
+
+.countdown-label {
+  font-size: 0.82rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted-gold);
+  font-weight: 600;
+}
+
+.offer-value {
+  font-family: var(--heading-face);
+  font-size: 1.45rem;
+}
+
+.offer-value-dark {
+  font-family: var(--heading-face);
+  font-size: 1.35rem;
+  color: var(--charcoal);
+}
+
+.offers-card-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 19rem), 1fr));
+  gap: 1rem;
+}
+
+.highlights-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 1rem;
+}
+
+.highlight-card {
+  background: var(--card);
+  border: 1px solid var(--border);
+  padding: 0.85rem;
+}
+
+.highlight-card h3 {
+  font-size: 1.15rem;
+  margin-block: 0.25rem 0.15rem;
+}
+
+.highlight-image {
+  aspect-ratio: 5 / 4;
+  margin-bottom: 0.65rem;
+  background: var(--warm-ivory);
+}
+
+.milestone-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1rem;
+}
+
+.milestone-actions {
+  grid-column: 1 / -1;
+}
+
+.referral-share-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.referral-code-box {
+  padding: 0.65rem 1rem;
+  background: var(--soft-beige);
+  border: 1px solid var(--border);
+  letter-spacing: 0.08em;
+}
+
+@media (max-width: 960px) {
+  .highlights-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 600px) {
+  .milestone-grid {
+    grid-template-columns: 1fr;
+  }
+}

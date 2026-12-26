@@ -1,0 +1,77 @@
+.photography-page { padding-bottom: var(--section-gap); }
+.photo-intro { padding-block: 1.6rem; }
+.photo-intro h1 { max-width: 32ch; margin-top: 0.45rem; font-size: clamp(2rem, 4vw, 3.25rem); letter-spacing: -0.055em; }
+.photo-description { max-width: 44rem; color: var(--muted-foreground); margin-top: 1rem; line-height: 1.65; }
+.sample-note { margin-top: 0.8rem; color: var(--muted-foreground); font-size: 0.8rem; font-weight: 580; }
+.photo-card-title { font-size: clamp(1.25rem, 2.3vw, 1.95rem); letter-spacing: -0.025em; }
+.card-link .photo-card-context { margin-top: 0.7rem; font-size: 0.75rem; font-weight: 620; }
+.photo-card-context + .card-meta { margin-top: 0.2rem; }
+.photo-hero { display: grid; grid-template-columns: minmax(0, 0.85fr) minmax(0, 1.15fr); align-items: stretch; background: var(--soft-beige); margin-top: 1rem; }
+.photo-hero > div:first-child { align-self: center; padding: clamp(1.5rem, 5vw, 4.5rem); }
+.photo-hero .photo-intro, .about-editorial .photo-intro { padding: 0; }
+.photo-hero .photo-intro h1 { font-size: clamp(2.45rem, 5.2vw, 5rem); overflow-wrap: anywhere; }
+.photo-hero-media { min-height: 22rem; }
+.photo-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 0.65rem; margin-top: 1.2rem; }
+.photo-section { padding-top: clamp(2.75rem, 6vw, 5.5rem); }
+.photo-panel-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr)); gap: var(--grid-gap); }
+.photo-panel { display: grid; align-content: start; justify-items: start; gap: 0.7rem; padding: clamp(1.1rem, 3.4vw, 2.4rem); border: 1px solid var(--border); background: var(--card); min-width: 0; }
+.photo-panel h3 { font-size: clamp(1.25rem, 2.5vw, 2rem); }
+.photo-panel :where(p, blockquote, figcaption):not(.eyebrow) { color: var(--muted-foreground); overflow-wrap: anywhere; }
+.photo-panel .package-price { font-weight: 700; color: var(--foreground); }
+.photo-panel ul { display: grid; gap: 0.5rem; }
+.photo-panel li { display: flex; align-items: start; gap: 0.55rem; }
+.photo-panel li svg { flex: none; margin-top: 0.2rem; }
+.photo-panel video { width: 100%; display: block; background: var(--charcoal); }
+.photo-filters { margin-bottom: 1.5rem; }
+.photo-filters button, .gallery-switch button { display: inline-flex; gap: 0.4rem; align-items: center; min-height: 2.75rem; border: 1px solid var(--input); padding: 0.35rem 0.8rem; font-size: 0.81rem; }
+.photo-filters button:hover, .gallery-switch button:hover { background: var(--secondary); }
+.photo-filters button[aria-pressed="true"], .gallery-switch button[aria-pressed="true"] { background: var(--primary); color: var(--primary-foreground); border-color: var(--primary); }
+.photo-filters button[aria-pressed="true"]:focus-visible, .gallery-switch button[aria-pressed="true"]:focus-visible { outline-color: var(--ring); }
+.photo-pagination { display: flex; justify-content: center; flex-wrap: wrap; align-items: center; gap: 0.65rem 1.1rem; margin-top: 1.4rem; }
+.photo-pagination span { font-size: 0.82rem; }
+.gallery-controls { display: flex; justify-content: space-between; align-items: start; flex-wrap: wrap; gap: 0.75rem; margin-bottom: 1.35rem; }
+.gallery-controls .photo-filters { margin: 0; flex: 1 1 23rem; }
+.gallery-switch { display: flex; gap: 0.5rem; }
+.photo-grid-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--grid-gap); }
+.photo-grid-masonry { column-count: 3; column-gap: var(--grid-gap); }
+.photo-grid-masonry .photo-tile { break-inside: avoid; margin-bottom: var(--grid-gap); }
+.photo-grid-grid .media-tile { aspect-ratio: 5 / 4; }
+.photo-grid-masonry img { height: auto; }
+.photo-tile { display: block; width: 100%; text-align: left; }
+.photo-tile .media-tile img { transition: transform 450ms ease; }
+.photo-tile:hover .media-tile img { transform: scale(1.035); }
+.photo-caption { display: flex; align-items: start; justify-content: space-between; gap: 0.4rem; padding-block: 0.65rem; font: 500 clamp(1rem, 2.2vw, 1.45rem)/1.25 var(--heading-face); overflow-wrap: anywhere; }
+.photo-caption svg { flex: none; }
+.dialog-panel.photo-lightbox { inset: 0; transform: none; width: 100%; max-height: none; background: var(--warm-ivory); padding: clamp(1rem, 3vw, 2.5rem); }
+.photo-lightbox .dialog-heading, .photo-lightbox .dialog-description, .lightbox-controls, .photo-share { max-width: 74rem; margin-inline: auto; }
+.photo-lightbox .dialog-heading h2 { overflow-wrap: anywhere; }
+.photo-lightbox-image { display: grid; place-items: center; width: 100%; height: min(66dvh, 47rem); background: var(--charcoal); margin-inline: auto; max-width: 74rem; }
+.photo-lightbox-image img { object-fit: contain; max-height: 100%; }
+.lightbox-controls { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.5rem; margin-block: 0.75rem; }
+.lightbox-controls p { font-size: 0.82rem; }
+.photo-share summary { display: list-item; min-height: 2.75rem; padding-block: 0.5rem; cursor: pointer; width: fit-content; }
+.photo-share-tools { max-width: 32rem; margin-top: 0.4rem; }
+.photo-share-tools label { font-size: 0.85rem; display: block; margin-bottom: 0.35rem; }
+.about-editorial { display: grid; grid-template-columns: 0.9fr 1.1fr; align-items: stretch; background: var(--soft-beige); margin-top: 1rem; }
+.about-editorial .photo-intro { align-self: center; padding: clamp(1.5rem, 4.5vw, 4rem); }
+.about-editorial-image { min-height: 21rem; }
+.about-editorial-image img { object-fit: cover; }
+.about-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--grid-gap); }
+.about-grid .section-heading { margin: 0; }
+.about-grid .section-heading h2 { font-size: clamp(1.65rem, 4.3vw, 2.85rem); }
+.about-grid .team-list li { display: block; }
+.about-grid .feedback-state { text-align: left; justify-items: start; padding: 0; }
+
+@media (max-width: 760px) {
+  .photo-hero, .about-editorial { grid-template-columns: 1fr; }
+  .photo-hero-media, .about-editorial-image { min-height: 0; aspect-ratio: 5 / 4; }
+  .photo-grid-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .photo-grid-masonry { column-count: 2; }
+}
+@media (max-width: 575px) {
+  .photography-page .service-grid { gap: 1.5rem; }
+  .lightbox-controls { display: grid; grid-template-columns: 1fr 1fr; }
+  .lightbox-controls p { grid-row: 1; grid-column: 1 / -1; }
+  .photo-lightbox-image { height: min(57dvh, 33rem); }
+  .about-grid { grid-template-columns: 1fr; }
+}

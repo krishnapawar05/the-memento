@@ -1,0 +1,21 @@
+import { StrictMode } from "react";
+import { createRoot } from "react-dom/client";
+import "@fontsource-variable/inter/wght.css";
+import "@fontsource-variable/playfair-display/wght.css";
+import "@fontsource-variable/playfair-display/wght-italic.css";
+import "@/styles/index.css";
+import "@/styles/photography.css";
+import "@/styles/account.css";
+import "@/styles/shop.css";
+import "@/styles/commerce.css";
+import "@/styles/studio.css";
+import "@/styles/community.css";
+import "@/styles/rewards.css";
+import "@/styles/marketing.css";
+import "@/styles/admin.css";
+import "@/styles/store.css";
+import { App } from "@/app/app";
+
+const root = document.getElementById("root");
+if (!root) throw new Error("Missing application root");
+createRoot(root).render(<StrictMode><App /></StrictMode>);

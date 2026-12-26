@@ -1,0 +1,235 @@
+.community-page {
+  padding-bottom: var(--section-gap);
+  display: grid;
+  gap: 1.5rem;
+  min-width: 0;
+}
+
+.community-two-col > *,
+.community-page .auth-form,
+.community-page .form-field,
+.community-page .ui-input,
+.community-page input[type="file"] {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.community-page input[type="file"] {
+  width: 100%;
+}
+
+.community-section {
+  display: grid;
+  gap: 1rem;
+}
+
+.community-narrow {
+  max-width: 38rem;
+}
+
+.community-two-col {
+  display: grid;
+  grid-template-columns: minmax(0, 1.05fr) minmax(0, 0.95fr);
+  gap: clamp(1.25rem, 3vw, 2.5rem);
+  align-items: start;
+}
+
+.community-card-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
+  gap: 1rem;
+}
+
+.private-media-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 14.5rem), 1fr));
+  gap: 1rem;
+}
+
+.private-media-card {
+  display: grid;
+  gap: 0.6rem;
+  border: 1px solid var(--border);
+  background: var(--card);
+  padding: 0.65rem;
+}
+
+.private-media-frame {
+  aspect-ratio: 4 / 3;
+  background: var(--warm-ivory);
+}
+
+.private-media-trigger {
+  width: 100%;
+  text-align: left;
+  padding: 0;
+}
+
+.private-media-card figcaption {
+  display: grid;
+  gap: 0.45rem;
+  font-size: 0.85rem;
+}
+
+.private-media-card figcaption strong {
+  overflow-wrap: anywhere;
+}
+
+.private-media-card figcaption span {
+  color: var(--muted-foreground);
+  font-size: 0.78rem;
+}
+
+.private-media-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.community-share-form {
+  display: grid;
+  gap: 0.85rem;
+  justify-items: start;
+}
+
+.share-token-box {
+  display: grid;
+  gap: 0.4rem;
+  padding: 0.85rem;
+  background: var(--soft-beige);
+  border: 1px solid var(--border);
+}
+
+.share-token-box label {
+  font-size: 0.82rem;
+  font-weight: 600;
+}
+
+.share-token-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: center;
+}
+
+.share-token-row .ui-input {
+  flex: 1 1 14rem;
+}
+
+.community-textarea {
+  resize: vertical;
+  min-height: 6.5rem;
+  font-family: inherit;
+  padding-block: 0.65rem;
+}
+
+.rating-fieldset {
+  border: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.45rem;
+}
+
+.rating-fieldset legend {
+  font-size: 0.85rem;
+  font-weight: 560;
+}
+
+.rating-stars {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.star-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2.75rem;
+  height: 2.75rem;
+  border: 1px solid var(--border);
+  background: var(--card);
+  color: var(--muted-foreground);
+}
+
+.star-btn.star-active {
+  color: var(--charcoal);
+  border-color: var(--muted-gold);
+  background: var(--soft-beige);
+}
+
+.staff-reply-box {
+  padding: 0.75rem;
+  background: var(--soft-beige);
+  border-left: 2px solid var(--muted-gold);
+  display: grid;
+  gap: 0.25rem;
+}
+
+.faq-list {
+  display: grid;
+  border-top: 1px solid var(--border);
+  max-width: 52rem;
+}
+
+.faq-item {
+  border-bottom: 1px solid var(--border);
+  padding-block: 0.9rem;
+}
+
+.faq-item summary {
+  cursor: pointer;
+  display: grid;
+  gap: 0.25rem;
+  min-height: 2.75rem;
+  align-content: center;
+}
+
+.faq-item summary strong {
+  font-family: var(--heading-face);
+  font-size: clamp(1.15rem, 2vw, 1.45rem);
+  font-weight: 500;
+}
+
+.faq-item p {
+  margin-top: 0.6rem;
+  color: var(--muted-foreground);
+  max-width: 48rem;
+}
+
+.ticket-thread {
+  display: grid;
+  gap: 0.85rem;
+}
+
+.ticket-message {
+  padding: 1rem 1.2rem;
+  background: var(--card);
+  border: 1px solid var(--border);
+  display: grid;
+  gap: 0.35rem;
+}
+
+.ticket-staff {
+  background: var(--soft-beige);
+  border-left: 3px solid var(--muted-gold);
+}
+
+.policy-sections {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1rem;
+}
+
+@media (max-width: 720px) {
+  .policy-sections {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 860px) {
+  .community-two-col {
+    grid-template-columns: 1fr;
+  }
+}

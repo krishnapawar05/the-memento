@@ -1,0 +1,52 @@
+{
+  "name": "the-memento",
+  "private": true,
+  "version": "0.1.0",
+  "workspaces": [
+    "apps/*"
+  ],
+  "engines": {
+    "node": ">=22.12"
+  },
+  "scripts": {
+    "dev": "node scripts/ensure-local-db.mjs && concurrently -k -n api,web \"npm run dev -w @memento/api\" \"npm run dev -w @memento/web\"",
+    "dev:web": "npm run dev -w @memento/web",
+    "start": "node scripts/ensure-local-db.mjs && npm run start -w @memento/api",
+    "build": "npm run build --workspaces",
+    "typecheck": "npm run typecheck --workspaces",
+    "lint": "eslint .",
+    "test:phase01": "node scripts/verify-phase01.mjs",
+    "db:start": "node scripts/ensure-local-db.mjs ensure",
+    "db:stop": "node scripts/ensure-local-db.mjs stop",
+    "db:status": "node scripts/ensure-local-db.mjs status",
+    "db:generate": "npm run db:generate -w @memento/api",
+    "db:migrate": "node scripts/ensure-local-db.mjs && npm run db:migrate -w @memento/api",
+    "db:seed": "npm run db:seed -w @memento/api",
+    "db:seed-catalogue": "npm run db:seed-catalogue -w @memento/api",
+    "db:provision-super-admin": "npm run db:provision-super-admin -w @memento/api",
+    "test:phase02": "node scripts/verify-phase02.mjs",
+    "test:phase03": "node scripts/verify-phase03.mjs",
+    "test:phase04": "node scripts/verify-phase04.mjs",
+    "test:phase05": "node scripts/verify-phase05.mjs",
+    "test:phase06": "node scripts/verify-phase06.mjs",
+    "test:phase07": "node scripts/verify-phase07.mjs",
+    "test:phase08": "node scripts/verify-phase08.mjs",
+    "test:phase09": "node scripts/verify-phase09.mjs",
+    "test:phase10": "node scripts/verify-phase10.mjs",
+    "test:phase11": "node scripts/verify-phase11.mjs",
+    "test:phase12": "node scripts/verify-phase12.mjs",
+    "test:phase13": "node scripts/verify-phase13.mjs"
+  },
+  "devDependencies": {
+    "@axe-core/playwright": "^4.10.2",
+    "@eslint/js": "^9.39.1",
+    "concurrently": "^9.2.1",
+    "eslint": "^9.39.1",
+    "eslint-plugin-react-hooks": "^5.2.0",
+    "globals": "^16.5.0",
+    "playwright-core": "^1.57.0",
+    "sharp": "^0.34.5",
+    "typescript-eslint": "^8.48.0",
+    "typescript": "^5.9.3"
+  }
+}

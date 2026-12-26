@@ -1,0 +1,31 @@
+{
+  "name": "@memento/api",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "tsx watch src/server.ts",
+    "build": "prisma generate && tsc",
+    "typecheck": "tsc --noEmit && tsc --project tsconfig.seed.json --noEmit",
+    "start": "node dist/server.js",
+    "db:generate": "prisma generate",
+    "db:migrate": "prisma migrate deploy",
+    "db:seed": "tsx prisma/seed.ts",
+    "db:seed-catalogue": "tsx prisma/seed-catalogue.ts",
+    "db:provision-super-admin": "tsx prisma/provision-super-admin.ts"
+  },
+  "dependencies": {
+    "express": "^5.1.0",
+    "helmet": "^8.1.0",
+    "@prisma/client": "^6.19.0",
+    "dotenv": "^16.6.1",
+    "sharp": "^0.34.5",
+    "zod": "^3.25.76"
+  },
+  "devDependencies": {
+    "@types/express": "^5.0.5",
+    "@types/node": "^22.19.0",
+    "tsx": "^4.21.0",
+    "prisma": "^6.19.0"
+  }
+}

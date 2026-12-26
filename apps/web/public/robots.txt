@@ -1,0 +1,16 @@
+User-agent: *
+Allow: /
+Disallow: /account
+Disallow: /admin
+Disallow: /super-admin
+Disallow: /login
+Disallow: /register
+Disallow: /forgot-password
+Disallow: /reset-password
+Disallow: /verify-email
+Disallow: /cart
+Disallow: /checkout
+Disallow: /payment
+Disallow: /gallery/share
+
+Sitemap: https://THE_MEMENTO_DOMAIN_PENDING/sitemap.xml
