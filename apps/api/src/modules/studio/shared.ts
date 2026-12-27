@@ -24,24 +24,41 @@ export const EXAMPLE_PROMPTS = [
 ] as const;
 
 export const DEFAULT_STYLES = [
-  "Editorial warm film",
-  "Minimalist ivory gallery",
-  "Vintage linen classic",
-  "Muted gold heirloom",
-  "Monochrome portrait",
-  "Cinematic golden hour",
+  "Premium",
+  "Minimalistic",
+  "Vintage",
+  "Cinematic",
+  "Romantic",
+  "Classic",
+  "Floral",
+  "Modern",
+  "Festive",
 ] as const;
 
 export const DEFAULT_TEMPLATES = [
-  { id: "golden-mat", label: "Golden border mat", description: "Restrained warm ivory mat with muted gold hairline rule.", style: "Muted gold heirloom" },
-  { id: "editorial-poster", label: "Editorial poster", description: "Generous white gallery margin balanced for portrait photography.", style: "Editorial warm film" },
-  { id: "minimal-canvas", label: "Minimalist canvas", description: "Full-bleed soft tonal presentation for wall display.", style: "Minimalist ivory gallery" },
-  { id: "vintage-cover", label: "Vintage album cover", description: "Subtle sepia warmth and classic archival proportion.", style: "Vintage linen classic" },
+  { id: "wedding-frame", label: "Elegant wedding frame", description: "Warm ivory mat with muted gold hairline rule for wedding portraits.", style: "Premium" },
+  { id: "minimal-canvas", label: "Minimal family canvas", description: "Full-bleed soft tonal presentation balanced for wall display.", style: "Minimalistic" },
+  { id: "vintage-album", label: "Vintage photo album", description: "Subtle linen warmth and archival heirloom proportions.", style: "Vintage" },
+  { id: "birthday-collage", label: "Birthday collage", description: "Multi-photo celebration grid arranged with balanced gutters.", style: "Festive" },
+  { id: "romantic-poster", label: "Romantic couple poster", description: "Generous gallery margin framed for cinematic couple portraits.", style: "Romantic" },
+  { id: "anniversary-gift", label: "Anniversary gift", description: "Timeless keepsake layout with classic balanced framing.", style: "Classic" },
+  { id: "photo-calendar", label: "Personalised photo calendar", description: "Clean portrait header crop sized for desk or wall calendars.", style: "Modern" },
+] as const;
+
+export const BACKGROUND_PRESETS = [
+  { id: "warm-ivory", label: "Warm Ivory", hex: "#F4EFE8" },
+  { id: "soft-beige", label: "Soft Beige", hex: "#E8DED2" },
+  { id: "white", label: "Pure White", hex: "#FFFFFF" },
+  { id: "muted-gold", label: "Muted Gold", hex: "#B69A78" },
+  { id: "charcoal", label: "Charcoal", hex: "#171717" },
+  { id: "rose-blush", label: "Rose Blush", hex: "#F2E4E1" },
+  { id: "sage-mist", label: "Sage Mist", hex: "#DCE2DC" },
 ] as const;
 
 export const DEFAULT_ENABLED_OPS = [
   "crop_resize",
   "enhance",
+  "collage",
   "text_to_image",
   "image_to_image",
   "background_removal",

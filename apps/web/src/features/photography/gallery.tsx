@@ -1,5 +1,5 @@
-import { ArrowLeft, ArrowRight, ArrowUpRight, Grid2X2, PanelsTopLeft } from "lucide-react";
-import { useRef, useState, type KeyboardEvent } from "react";
+import { ArrowLeft, ArrowRight, ArrowUpRight, Grid2X2, PanelsTopLeft, Share2, ZoomIn, ZoomOut } from "lucide-react";
+import { useRef, useState, type KeyboardEvent, type TouchEvent } from "react";
 import { Link, useParams, useSearchParams } from "react-router-dom";
 import { EmptyState, Notification } from "@/components/shared/feedback";
 import { SectionHeading } from "@/components/shared/presentation";
@@ -25,6 +25,14 @@ function SharePhoto({ photo }: { photo: Photo }) {
     }
   }
 
+  async function nativeShare() {
+    try {
+      await navigator.share({ title: photo.caption, text: photo.album.title, url: address });
+    } catch {
+      // User dismissed native share sheet.
+    }
+  }
+
   return <details className="photo-share">
     <summary>Share photograph</summary>
     <div className="photo-share-tools">
@@ -32,6 +40,9 @@ function SharePhoto({ photo }: { photo: Photo }) {
       <Input id="photo-share-url" value={address} readOnly onFocus={(event) => event.currentTarget.select()} />
       <div className="photo-actions">
         <Button type="button" variant="outline" onClick={copyLink}>Copy link</Button>
+        {typeof navigator !== "undefined" && typeof navigator.share === "function" && (
+          <Button type="button" variant="outline" onClick={nativeShare}><Share2 size={16} aria-hidden="true" /> Share</Button>
+        )}
         <a className="text-link" href={"https://wa.me/?text=" + encodeURIComponent(address)} target="_blank" rel="noopener noreferrer">Share to WhatsApp <ArrowUpRight size={16} /></a>
       </div>
       {message && <Notification>{message}</Notification>}
@@ -55,8 +66,24 @@ export function GalleryPage() {
   const currentIndex = photos.findIndex((item) => item.id === currentId);
   const shared = usePublic<Photo>(currentId && currentIndex < 0 && result.data ? "/gallery-images/" + encodeURIComponent(currentId) : "");
   const photo = photos[currentIndex] ?? (shared.data && (!albumSlug || shared.data.album.slug === albumSlug) ? shared.data : undefined);
+  const [zoomed, setZoomed] = useState(false);
+  const touchStartX = useRef<number | null>(null);
   const trigger = useRef<HTMLButtonElement | null>(null);
   const heading = useRef<HTMLDivElement | null>(null);
+
+  function handleTouchStart(event: TouchEvent) {
+    touchStartX.current = event.touches[0]?.clientX ?? null;
+  }
+
+  function handleTouchEnd(event: TouchEvent) {
+    if (touchStartX.current === null || zoomed) return;
+    const endX = event.changedTouches[0]?.clientX ?? touchStartX.current;
+    const delta = endX - touchStartX.current;
+    touchStartX.current = null;
+    if (Math.abs(delta) > 48) {
+      step(delta < 0 ? 1 : -1);
+    }
+  }
 
   function replaceState(key: string, value: string, replace = false) {
     setParams((current) => {
@@ -93,6 +120,7 @@ export function GalleryPage() {
           fixture={result.data?.album?.fixture || result.data?.items.some((item) => item.fixture)} />
       </div>
       {albumSlug && <Link className="text-link" to="/gallery"><ArrowLeft size={16} />All public photographs</Link>}
+      <Link className="text-link mb-4" to="/account/gallery">Open my private gallery</Link>
       <div className="gallery-controls">
         {!albumSlug && categories.length > 0 && <Categories categories={categories} selected={category}
           onSelect={(value) => replaceState("category", value)} label="Gallery category" />}
@@ -127,17 +155,26 @@ export function GalleryPage() {
         </section>}
       </>}
 
-      <Dialog open={Boolean(photo)} onOpenChange={(open) => { if (!open) replaceState("photo", "", true); }}>
+      <Dialog open={Boolean(photo)} onOpenChange={(open) => { if (!open) { setZoomed(false); replaceState("photo", "", true); } }}>
         {photo && <DialogPanel title={photo.caption} description={photo.album.title} className="photo-lightbox"
-          onKeyDown={keyNavigation} onCloseAutoFocus={(event) => {
+          onKeyDown={keyNavigation}
+          onCloseAutoFocus={(event) => {
             event.preventDefault();
             if (trigger.current?.isConnected) trigger.current.focus(); else heading.current?.focus();
           }}>
-          <div className="photo-lightbox-image"><AssetImage asset={photo.asset} eager sizes="95vw" /></div>
+          <div className="photo-lightbox-image" onTouchStart={handleTouchStart} onTouchEnd={handleTouchEnd} style={{ overflow: zoomed ? "auto" : "hidden" }}>
+            <div style={zoomed ? { transform: "scale(1.65)", transformOrigin: "center top", transition: "transform 180ms ease" } : { transition: "transform 180ms ease" }}>
+              <AssetImage asset={photo.asset} eager sizes="95vw" />
+            </div>
+          </div>
           <div className="lightbox-controls">
-            <Button variant="outline" type="button" onClick={() => step(-1)} disabled={currentIndex <= 0}><ArrowLeft size={16} />Previous photograph</Button>
+            <Button variant="outline" type="button" onClick={() => { setZoomed(false); step(-1); }} disabled={currentIndex <= 0}><ArrowLeft size={16} />Previous photograph</Button>
             <p aria-live="polite">{currentIndex >= 0 ? (currentIndex + 1) + " of " + photos.length : "Shared photograph"}</p>
-            <Button variant="outline" type="button" onClick={() => step(1)} disabled={currentIndex < 0 || currentIndex >= photos.length - 1}>Next photograph<ArrowRight size={16} /></Button>
+            <Button variant="outline" type="button" onClick={() => setZoomed((z) => !z)} aria-pressed={zoomed}>
+              {zoomed ? <ZoomOut size={16} aria-hidden="true" /> : <ZoomIn size={16} aria-hidden="true" />}
+              {zoomed ? "Reset zoom" : "Zoom"}
+            </Button>
+            <Button variant="outline" type="button" onClick={() => { setZoomed(false); step(1); }} disabled={currentIndex < 0 || currentIndex >= photos.length - 1}>Next photograph<ArrowRight size={16} /></Button>
           </div>
           <SharePhoto key={photo.id} photo={photo} />
         </DialogPanel>}

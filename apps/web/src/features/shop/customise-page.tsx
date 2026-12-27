@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState, type ChangeEvent, type FormEvent } from "react";
-import { ArrowLeft, RotateCw, Upload } from "lucide-react";
+import { ArrowLeft, RotateCw } from "lucide-react";
 import { Link, useParams, useSearchParams } from "react-router-dom";
+import { ProductAssetImage } from "./components";
 import { ErrorState, LoadingState, Notification } from "@/components/shared/feedback";
 import { Breadcrumbs, Card } from "@/components/shared/presentation";
 import { Button } from "@/components/ui/button";
@@ -83,6 +84,7 @@ export function CustomisePage() {
   const printEstimate = useMemo(() => {
     const reqW = variant?.printWidthPx ?? 1200;
     const reqH = variant?.printHeightPx ?? 1200;
+    if (!upload && localPreview) return { status: "PENDING", note: "Sign in and upload your photo for a print check." };
     if (!upload) {
       return {
         status: product?.customConfig?.requiresPhoto ? "FAILED" : "PENDING",
@@ -97,7 +99,11 @@ export function CustomisePage() {
     if (ratio >= 1) return { status: "PASSED", note: `Meets ${reqW}×${reqH} px minimum (${effW}×${effH} px effective).` };
     if (ratio >= 0.7) return { status: "WARNING", note: `Slightly below recommended ${reqW}×${reqH} px (${effW}×${effH} px effective).` };
     return { status: "FAILED", note: `Resolution too low (${effW}×${effH} px vs ${reqW}×${reqH} px required).` };
-  }, [upload, variant, zoom, product]);
+  }, [upload, variant, zoom, product, localPreview]);
+
+  useEffect(() => () => {
+    if (localPreview) URL.revokeObjectURL(localPreview);
+  }, [localPreview]);
 
   async function onFileSelected(event: ChangeEvent<HTMLInputElement>) {
     const file = event.target.files?.[0];
@@ -114,35 +120,38 @@ export function CustomisePage() {
       return;
     }
 
-    const reader = new FileReader();
-    reader.onload = async () => {
-      const dataUrl = typeof reader.result === "string" ? reader.result : "";
-      if (!dataUrl) return;
-      setLocalPreview(dataUrl);
-
+    setUploading(true);
+    setUpload(null);
+    setLocalPreview(null);
+    const url = URL.createObjectURL(file);
+    try {
+      const image = new Image();
+      image.src = url;
+      await image.decode();
       if (!user) {
-        setUpload(null);
-        setNotice("Previewing locally. Sign in to upload privately and validate print resolution on the server.");
+        setLocalPreview(url);
+        setNotice("Previewing locally. Sign in to upload privately and validate print resolution.");
         return;
       }
-
-      setUploading(true);
-      try {
-        const res = await apiRequest<UploadResponse>("/uploads", {
-          method: "POST",
-          csrfToken,
-          body: { filename: file.name, dataBase64: dataUrl, purpose: "customisation" },
-        });
-        setUpload(res);
-        setNotice(`Uploaded securely (${res.widthPx}×${res.heightPx} px). Stored in private storage.`);
-      } catch (err) {
-        setUpload(null);
-        setError(err instanceof ClientApiError ? err.message : "Upload validation failed.");
-      } finally {
-        setUploading(false);
-      }
-    };
-    reader.readAsDataURL(file);
+      const dataBase64 = await new Promise<string>((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(String(reader.result));
+        reader.onerror = () => reject(reader.error);
+        reader.readAsDataURL(file);
+      });
+      const res = await apiRequest<UploadResponse>("/uploads", {
+        method: "POST", csrfToken,
+        body: { filename: file.name, dataBase64, purpose: "customisation" },
+      });
+      setUpload(res);
+      setNotice(`Uploaded privately (${res.widthPx}×${res.heightPx} px).`);
+    } catch (err) {
+      URL.revokeObjectURL(url);
+      setError(err instanceof ClientApiError ? err.message : "This image could not be opened. Choose another photograph.");
+    } finally {
+      if (user) URL.revokeObjectURL(url);
+      setUploading(false);
+    }
   }
 
   async function saveDesign(event: FormEvent) {
@@ -201,6 +210,7 @@ export function CustomisePage() {
     );
   }
 
+  const example = product.images[0];
   const template = product.customConfig?.templateStyle ?? "frame";
   const previewSrc = upload ? upload.previewUrl : localPreview;
 
@@ -222,7 +232,7 @@ export function CustomisePage() {
 
       <div className="customise-layout">
         <section className="customise-stage" aria-label="Product preview mockup">
-          <div className={`mockup-frame mockup-${template}`}>
+          <div className={`mockup-frame mockup-${template}` + (!previewSrc && !customText && example ? " product-example" : "")}>
             <div className="mockup-print-area">
               {previewSrc ? (
                 <img
@@ -232,23 +242,20 @@ export function CustomisePage() {
                     transform: `translate(${panX}%, ${panY}%) scale(${zoom}) rotate(${rotation}deg)`,
                   }}
                 />
-              ) : (
-                <div className="mockup-placeholder">
-                  <Upload size={26} aria-hidden="true" />
-                  <p>{product.customConfig?.printAreaLabel ?? "Print area"}</p>
-                  <span>Upload a JPEG, PNG or WebP photograph</span>
-                </div>
-              )}
+              ) : !customText && example ? (
+                <ProductAssetImage asset={example.asset} alt={example.alt} eager sizes="480px" />
+              ) : null}
               {customText && (
                 <p
                   className="mockup-text-overlay"
-                  style={{ fontFamily, color: textColour }}
+                  style={{ fontFamily: fontFamily === "Inter" ? "var(--body-face)" : fontFamily === "Playfair Display" ? "var(--heading-face)" : fontFamily, color: textColour, backgroundColor: textColour === "#171717" ? "var(--white)" : "var(--charcoal)" }}
                 >
                   {customText}
                 </p>
               )}
             </div>
           </div>
+          {!previewSrc && !customText && <p>Product example. Add your photo or text to see your design.</p>}
           <div className={`print-check-box print-check-${printEstimate.status.toLowerCase()}`} role="status">
             <strong>Print check: {printEstimate.status}</strong>
             <p>{printEstimate.note}</p>
@@ -275,7 +282,7 @@ export function CustomisePage() {
           </FormField>
 
           <FormField id="cust-photo" label="Upload photograph" hint="JPEG, PNG or WebP, max 8 MB. Stored privately.">
-            <input id="cust-photo" type="file" accept="image/jpeg,image/png,image/webp" onChange={onFileSelected} className="ui-file" />
+            <input id="cust-photo" type="file" disabled={uploading || saving} accept="image/jpeg,image/png,image/webp" onChange={onFileSelected} className="ui-file" />
           </FormField>
 
           <fieldset className="custom-fieldset">

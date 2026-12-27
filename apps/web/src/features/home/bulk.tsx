@@ -40,10 +40,10 @@ function QuoteForm() {
 
 export function Bulk() {
   return <section className="shell wedding" id="bulk">
-    <img loading="lazy" alt="Wedding prints and gifts tied with ribbon" src="/images/studio-768.webp" width={768} height={512}/>
+    <img loading="lazy" alt="Wedding invitation, wax seal and a printed wedding portrait" src="/images/invitation-768.webp" srcSet="/images/invitation-480.webp 480w, /images/invitation-768.webp 768w, /images/invitation-1200.webp 1200w" sizes="(max-width:700px) 94vw, 38vw" width={768} height={512}/>
     <div><p className="eyebrow">Wedding & bulk orders</p>
       <h2>One celebration, many keepsakes</h2>
-      <p>Plan your wedding albums, custom marriage prints, personalised frames and return gifts in one enquiry.</p>
+      <p>Plan your wedding albums, invitations, custom marriage prints, personalised frames and return gifts in one enquiry.</p>
       <Dialog><DialogTrigger className="ui-button ui-button-solid">Request a quote <ArrowRight size={16}/></DialogTrigger>
         <DialogPanel title="Wedding & bulk order enquiry" description="Tell us about your event and the products you have in mind."><QuoteForm/></DialogPanel>
       </Dialog>

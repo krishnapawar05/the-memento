@@ -162,7 +162,7 @@ async function verifyApi() {
   const albums = [...new Map([...first.items, ...second.items].map(({ album }) => [album.slug, album])).values()];
   return [
     ...serviceList.map((item) => ["/photography/" + item.slug, item.title]),
-    ...serviceList.map((item) => ["/photography/" + item.slug + "/book", "Booking information"]),
+    ...serviceList.map((item) => ["/photography/" + item.slug + "/book", "Book " + item.title + "."]),
     ...projects.map((item) => ["/portfolio/" + item.slug, item.title]),
     ...albums.map((item) => ["/gallery/" + item.slug, item.title]),
   ];
@@ -186,7 +186,7 @@ async function layout(page, label) {
 const routes = [
   ["/photography", "Photography for every chapter.", "services"],
   ["/photography/weddings", "Wedding", "service"],
-  ["/photography/weddings/book?package=sample-session", "Booking information", "booking"],
+  ["/photography/weddings/book?package=sample-session", "Book Wedding.", "booking"],
   ["/portfolio", "Stories in photographs.", "portfolio"],
   ["/portfolio/weddings-editorial", "Under the marigolds", "project"],
   ["/gallery", "A closer look.", "gallery"],

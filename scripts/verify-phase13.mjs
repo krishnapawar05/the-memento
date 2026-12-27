@@ -208,11 +208,12 @@ async function verifyBrowser() {
     assert.deepEqual(axeHome.violations.map((v) => v.id), [], `Axe violations on / at ${width}px`);
 
     if (width === 1440) {
-      await page.getByRole("button", { name: "Search", exact: true }).click();
-      const searchDialog = page.getByRole("dialog", { name: "Search" });
-      await searchDialog.getByRole("searchbox").fill("cushion");
-      await searchDialog.getByRole("link", { name: "Woven Photo Cushion" }).waitFor();
-      await searchDialog.getByRole("button", { name: "Close" }).click();
+      await page.getByRole("searchbox", { name: "Search products" }).fill("cushion");
+      await Promise.all([
+        page.waitForURL("**/shop?q=cushion"),
+        page.getByRole("button", { name: "Search", exact: true }).click(),
+      ]);
+      await page.getByRole("link", { name: /Woven Photo Cushion/i }).first().waitFor();
     }
 
     if (width === 390 || width === 1440) {

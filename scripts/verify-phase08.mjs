@@ -330,8 +330,28 @@ async function verifyBrowser() {
     await page.fill("#login-password", custPassword);
     await Promise.all([page.waitForURL("**/account"), page.click('button[type="submit"]')]);
 
+    for (const route of ["/shop/products/portrait-frame", "/photography/weddings"]) {
+      await page.goto(origin + route, { waitUntil: "networkidle" });
+      await page.getByText("Write a review", { exact: true }).click();
+      await page.selectOption("#review-rating", "4");
+      if (route.startsWith("/shop")) await page.fill("#review-title", "Browser test");
+      await page.fill("#review-quote", "Pending review from browser test");
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
+      if (width === 390 || width === 1440) {
+        await page.getByRole("button", { name: "Submit review" }).click();
+        await page.getByText("Your review is awaiting approval.").waitFor();
+      }
+    }
     for (const item of routes) {
       await page.goto(origin + item.path, { waitUntil: "networkidle" });
+      if (item.shot === "feedback" && width === 390) {
+        await page.setInputFiles("#feedback-attachment", "apps/web/public/images/wedding-768.webp");
+        await page.getByText(/Attached photo/).waitFor();
+        await page.fill("#feedback-subject", "Attachment test");
+        await page.fill("#feedback-message", "Feedback with private image");
+        await page.getByRole("button", { name: "Submit feedback" }).click();
+        await page.getByRole("heading", { name: "Attachment test" }).waitFor();
+      }
       const overflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1);
       assert.equal(overflow, false, `Horizontal overflow on ${item.path} at ${width}px`);
       const axe = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa"]).analyze();

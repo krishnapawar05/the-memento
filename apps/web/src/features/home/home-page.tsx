@@ -8,6 +8,9 @@ import { Bulk } from "./bulk";
 export function HomePage({content}:{content:HomeContent}) {
   return <div className="store-home">
     <Banner/>
+    {content.offers.map(offer => <Link key={offer.href} to={offer.href} className="shell live-offer">
+      <strong>{offer.title}</strong><span>View offer <ArrowRight size={16}/></span>
+    </Link>)}
     <Storefront/>
     <Bulk/>
     <div className="shell">

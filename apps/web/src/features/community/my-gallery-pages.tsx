@@ -84,7 +84,7 @@ type SharedAlbumView = {
   albumDescription: string;
   expiresAt: string;
   allowDownloads: boolean;
-  images: Array<{ id: string; caption: string; asset: Asset }>;
+  images: Array<{ id: string; caption: string; asset: Asset; downloadUrl?: string | null }>;
 };
 
 function formatDateTime(value: string) {
@@ -214,6 +214,7 @@ export function MyGalleryAlbumPage() {
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [activeIndex, setActiveIndex] = useState<number | null>(null);
+  const [onlyFavourites, setOnlyFavourites] = useState(false);
   const [expiresInHours, setExpiresInHours] = useState(72);
   const [allowDownloads, setAllowDownloads] = useState(false);
   const [newShareUrl, setNewShareUrl] = useState("");
@@ -337,11 +338,29 @@ export function MyGalleryAlbumPage() {
 
           {notice && <Notification>{notice}</Notification>}
 
+          {detail.images.length > 0 && (
+            <div className="photo-actions">
+              <Button
+                type="button"
+                variant={onlyFavourites ? "solid" : "outline"}
+                aria-pressed={onlyFavourites}
+                onClick={() => setOnlyFavourites((v) => !v)}
+              >
+                <Heart size={15} fill={onlyFavourites ? "currentColor" : "none"} aria-hidden="true" />
+                {onlyFavourites ? "Showing favourites" : `Favourites (${detail.images.filter((i) => i.favourited).length})`}
+              </Button>
+            </div>
+          )}
+
           {detail.images.length === 0 ? (
             <EmptyState title="No images in this album" description="Images will appear once added by the studio." />
+          ) : (onlyFavourites ? detail.images.filter((i) => i.favourited) : detail.images).length === 0 ? (
+            <EmptyState title="No favourites yet" description="Tap Favourite on any photograph to collect it here." />
           ) : (
             <div className="private-media-grid">
-              {detail.images.map((image, index) => (
+              {(onlyFavourites ? detail.images.filter((i) => i.favourited) : detail.images).map((image) => {
+                const index = detail.images.findIndex((x) => x.id === image.id);
+                return (
                 <figure key={image.id} className="private-media-card">
                   <button
                     type="button"
@@ -375,7 +394,8 @@ export function MyGalleryAlbumPage() {
                     </div>
                   </figcaption>
                 </figure>
-              ))}
+                );
+              })}
             </div>
           )}
 
@@ -562,6 +582,15 @@ export function SharedGalleryPage() {
                   </button>
                   <figcaption>
                     <strong>{image.caption || image.asset.alt}</strong>
+                    {image.downloadUrl && (
+                      <div className="private-media-actions">
+                        <Button asChild variant="outline">
+                          <a href={image.downloadUrl}>
+                            <Download size={15} aria-hidden="true" /> Download
+                          </a>
+                        </Button>
+                      </div>
+                    )}
                   </figcaption>
                 </figure>
               ))}

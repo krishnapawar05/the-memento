@@ -242,16 +242,145 @@ privateGalleryRouter.get("/gallery-shares/:token", async (request, response) => 
   if (!share || share.revokedAt || share.expiresAt <= new Date()) {
     throw new ApiError(404, "SHARE_EXPIRED", "This share link is invalid, expired or has been revoked.");
   }
+  const downloadsAllowed = share.allowDownloads && share.album.allowDownloads;
   response.json({
     albumTitle: share.album.title,
     albumDescription: share.album.description,
     expiresAt: share.expiresAt,
-    allowDownloads: share.allowDownloads,
-    images: share.album.images.map((img) => ({ id: img.id, caption: img.caption, asset: img.asset })),
+    allowDownloads: downloadsAllowed,
+    images: share.album.images.map((img) => ({
+      id: img.id,
+      caption: img.caption,
+      asset: img.asset,
+      downloadUrl: downloadsAllowed ? `/api/v1/gallery-shares/${encodeURIComponent(token)}/images/${img.id}/download` : null,
+    })),
   });
 });
 
+privateGalleryRouter.get("/gallery-shares/:token/images/:imageId/download", async (request, response) => {
+  const token = z.string().regex(/^[A-Za-z0-9_-]{32,128}$/).parse(request.params.token);
+  const imageId = uuidSchema.parse(request.params.imageId);
+  const share = await db.galleryShareLink.findUnique({
+    where: { tokenDigest: digestToken(token) },
+    include: { album: { select: { id: true, allowDownloads: true } } },
+  });
+  if (!share || share.revokedAt || share.expiresAt <= new Date()) {
+    throw new ApiError(404, "SHARE_EXPIRED", "This share link is invalid, expired or has been revoked.");
+  }
+  if (!share.allowDownloads || !share.album.allowDownloads) {
+    throw new ApiError(403, "DOWNLOAD_DISABLED", "Downloads are not enabled for this share link.");
+  }
+  const img = found(
+    await db.galleryImage.findFirst({ where: { id: imageId, albumId: share.albumId }, include: { asset: true } }),
+    "Image not found.",
+  );
+  const bestWidth = img.asset.variantWidths.at(-1) ?? 768;
+  const filename = path.basename(`${img.asset.stem}-${bestWidth}.webp`);
+  const bytes = await readFile(path.join(webImagesDir, filename));
+  response
+    .set("Cache-Control", "private, no-store")
+    .set("X-Content-Type-Options", "nosniff")
+    .set("Content-Type", "image/webp")
+    .set("Content-Disposition", `attachment; filename="${filename}"`)
+    .send(bytes);
+});
+
 // --- Admin Private Gallery Access Management ---
+privateGalleryManagement.get("/galleries/:albumId/access", async (request, response) => {
+  await requirePermission(request, "gallery.manage");
+  const albumId = uuidSchema.parse(request.params.albumId);
+  const album = found(
+    await db.galleryAlbum.findUnique({
+      where: { id: albumId },
+      select: { id: true, title: true, ownerId: true, visibility: true, status: true, allowDownloads: true },
+    }),
+    "Album not found.",
+  );
+  const [grants, shares] = await Promise.all([
+    db.galleryGrant.findMany({
+      where: { albumId },
+      orderBy: { createdAt: "desc" },
+      include: { user: { select: { id: true, displayName: true, email: true } } },
+    }),
+    db.galleryShareLink.findMany({
+      where: { albumId },
+      orderBy: { createdAt: "desc" },
+      select: { id: true, allowDownloads: true, expiresAt: true, revokedAt: true, createdAt: true },
+    }),
+  ]);
+  response.json({ album, grants, shares });
+});
+
+privateGalleryManagement.patch("/galleries/:albumId/settings", async (request, response) => {
+  const actor = await requirePermission(request, "gallery.manage");
+  requireCsrf(request, actor, process.env.NODE_ENV === "production");
+  const albumId = uuidSchema.parse(request.params.albumId);
+  const data = z
+    .object({
+      allowDownloads: z.boolean().optional(),
+      visibility: z.enum(["PUBLIC", "PRIVATE"]).optional(),
+      status: z.enum(["DRAFT", "PUBLISHED", "ARCHIVED"]).optional(),
+      reason: z.string().trim().min(3).max(300),
+    })
+    .strict()
+    .parse(request.body);
+  const { reason, ...patch } = data;
+
+  const updated = await db.$transaction(async (tx) => {
+    const before = found(await tx.galleryAlbum.findUnique({ where: { id: albumId } }), "Album not found.");
+    const next = await tx.galleryAlbum.update({ where: { id: albumId }, data: patch });
+    await recordActivity(
+      tx,
+      {
+        actorId: actor.actorId,
+        actorName: actor.actorName,
+        sessionId: actor.sessionId,
+        ipAddress: clientIp(request),
+        action: "update_gallery_settings",
+        module: "gallery-grants",
+        entityId: albumId,
+        approvalStatus: null,
+        reason,
+        requestId: randomUUID(),
+      },
+      { allowDownloads: before.allowDownloads, visibility: before.visibility, status: before.status },
+      { allowDownloads: next.allowDownloads, visibility: next.visibility, status: next.status },
+    );
+    return next;
+  });
+  response.json(updated);
+});
+
+privateGalleryManagement.delete("/galleries/:albumId/shares/:shareId", async (request, response) => {
+  const actor = await requirePermission(request, "gallery.manage");
+  requireCsrf(request, actor, process.env.NODE_ENV === "production");
+  const albumId = uuidSchema.parse(request.params.albumId);
+  const shareId = uuidSchema.parse(request.params.shareId);
+  const reason = z.string().trim().min(3).max(300).parse(request.get("X-Change-Reason") ?? "Share link revoked by staff");
+
+  await db.$transaction(async (tx) => {
+    const before = found(await tx.galleryShareLink.findFirst({ where: { id: shareId, albumId } }), "Share link not found.");
+    const next = await tx.galleryShareLink.update({ where: { id: shareId }, data: { revokedAt: new Date() } });
+    await recordActivity(
+      tx,
+      {
+        actorId: actor.actorId,
+        actorName: actor.actorName,
+        sessionId: actor.sessionId,
+        ipAddress: clientIp(request),
+        action: "revoke_share_link",
+        module: "gallery-grants",
+        entityId: shareId,
+        approvalStatus: null,
+        reason,
+        requestId: randomUUID(),
+      },
+      { revokedAt: before.revokedAt },
+      { revokedAt: next.revokedAt },
+    );
+  });
+  response.status(204).end();
+});
 privateGalleryManagement.post("/galleries/:albumId/grants", async (request, response) => {
   const actor = await requirePermission(request, "gallery.manage");
   requireCsrf(request, actor, process.env.NODE_ENV === "production");

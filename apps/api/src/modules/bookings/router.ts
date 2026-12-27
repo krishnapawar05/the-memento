@@ -7,6 +7,7 @@ import { getActiveSession, requireAuth, requireCsrf } from "../access/staff-sess
 import { createRateLimit } from "../auth/rate-limit.js";
 import { emailSchema } from "../auth/security.js";
 import { createRazorpayOrder, fetchRazorpayPayment, isRazorpayConfigured, razorpayKeyId, verifyRazorpayPaymentSignature } from "../commerce/razorpay.js";
+import { enqueueNotification } from "../notifications/service.js";
 import { slug } from "../photography/public-router.js";
 import {
   DEFAULT_SLOTS,
@@ -269,6 +270,24 @@ bookingsRouter.post("/bookings", async (request, response) => {
           },
         });
 
+        // Notify customer (idempotent; EMAIL honestly stays PENDING_PROVIDER until provider is configured).
+        await enqueueNotification(tx, {
+          userId: session.actorId,
+          recipient: data.customerEmail,
+          template: "booking_confirmation",
+          channel: "IN_APP",
+          vars: { bookingNumber: created.bookingNumber, date: created.slotDate, slot: slotDef.label },
+          idempotencyKey: `booking-created:${created.id}:customer:IN_APP`,
+        });
+        await enqueueNotification(tx, {
+          userId: session.actorId,
+          recipient: data.customerEmail,
+          template: "booking_confirmation",
+          channel: "EMAIL",
+          vars: { bookingNumber: created.bookingNumber, date: created.slotDate, slot: slotDef.label },
+          idempotencyKey: `booking-created:${created.id}:customer:EMAIL`,
+        });
+
         return { replayed: false, booking: created };
       },
       { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
@@ -438,6 +457,19 @@ bookingsRouter.post("/bookings/:id/reschedule", async (request, response) => {
           where: { resourceId_slotDate_startTime: { resourceId: booking.resourceId, slotDate, startTime: slotDef.startTime } },
         });
         if (blocked?.isBlocked) throw new ApiError(409, "SLOT_BLOCKED", blocked.reason ?? "Selected date/slot is unavailable.");
+
+        const conflict = await tx.bookingAllocation.findFirst({
+          where: {
+            resourceId: booking.resourceId,
+            slotDate,
+            startTime: slotDef.startTime,
+            status: { in: ["HELD", "CONFIRMED"] },
+            bookingId: { not: booking.id },
+          },
+        });
+        if (conflict) {
+          throw new ApiError(409, "SLOT_UNAVAILABLE", "The requested reschedule slot is already taken.");
+        }
 
         await tx.bookingAllocation.update({
           where: { bookingId: booking.id },

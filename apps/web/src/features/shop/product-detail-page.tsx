@@ -1,3 +1,4 @@
+import { ReviewForm } from "@/features/community/review-form";
 import { useEffect, useMemo, useState } from "react";
 import { ArrowRight, Heart, Minus, Plus, Sparkles, ZoomIn } from "lucide-react";
 import { Link, useNavigate, useParams } from "react-router-dom";
@@ -35,9 +36,21 @@ export function ProductDetailPage() {
       .then((res) => {
         setProduct(res);
         setSelectedVariantId(res.variants[0]?.id ?? "");
-        document.title = res.name + " | THE MEMENTO";
+        document.title = (res.seoTitle || res.name) + " | THE MEMENTO";
+        const metaDesc = document.querySelector('meta[name="description"]');
+        if (metaDesc) metaDesc.setAttribute("content", res.seoDescription || res.subtitle);
+        let canonical = document.querySelector('link[rel="canonical"]') as HTMLLinkElement | null;
+        if (!canonical) {
+          canonical = document.createElement("link");
+          canonical.rel = "canonical";
+          document.head.appendChild(canonical);
+        }
+        canonical.href = `${window.location.origin}/shop/products/${encodeURIComponent(res.slug)}`;
       })
       .catch((err) => setError(err instanceof ClientApiError ? err.message : "Product unavailable."));
+    return () => {
+      document.querySelector('link[rel="canonical"]')?.remove();
+    };
   }, [productSlug]);
 
   useEffect(() => {
@@ -356,6 +369,7 @@ export function ProductDetailPage() {
 
       <section className="photo-section" aria-labelledby="product-reviews-title">
         <SectionHeading id="product-reviews-title" title="Customer reviews" />
+        <ReviewForm key={product.id} kind="product" target={product.id} />
         {product.reviews.length > 0 ? (
           <div className="photo-panel-grid">
             {product.reviews.map((review) => (
@@ -368,7 +382,7 @@ export function ProductDetailPage() {
             ))}
           </div>
         ) : (
-          <EmptyState title="No approved reviews yet" description="Only verified, approved customer reviews appear here." />
+          <EmptyState title="No approved reviews yet" description="Only approved customer reviews appear here." />
         )}
       </section>
 

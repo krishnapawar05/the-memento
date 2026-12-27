@@ -24,21 +24,58 @@ try {
   browser = await chromium.launch({channel:"chrome"});
   await verifyCarousel(browser);
   const page = await browser.newPage({reducedMotion:"reduce"});
-  page.setDefaultTimeout(12000);
+  page.setDefaultTimeout(15000);
+  const errors=[];
+  page.on("pageerror",e=>errors.push(e.message));
+  page.on("console",message=>{if(message.text().includes("Content Security Policy")) errors.push(message.text());});
   for (const [path,selector] of [
+    ["/","main .store-item"],["/photography",".package-link"],["/shop","main .shop-card"],
+    ["/photography/weddings/book","main h1"],["/studio","main h1"],["/offers","main h1"],
+    ["/rewards","main h1"],["/rewards/games","main h1"],["/rewards/watch","main h1"],
+    ["/cart","main h1"],["/checkout","main h1"],["/account/orders","main h1"],
+    ["/account/bookings","main h1"],["/account/gallery","main h1"],["/account/coins","main h1"],
+    ["/account/wishlist","main h1"],["/account","main h1"],["/feedback","main h1"],
+    ["/faq","main h1"],["/login","main h1"],["/register","main h1"],
+    ...["privacy","shipping","terms","refunds"].map(name=>["/policies/"+name,"main h1"]),
     ["/photography/weddings",".photo-hero"],["/portfolio","main img"],["/portfolio/weddings-editorial","main img"],
     ["/gallery","main img"],["/gallery/weddings-preview","main img"],["/about","main img"],
     ["/shop?collection=prints",".shop-card"],["/shop/products/portrait-frame/customise",".customise-layout"],
     ["/shop/products/heirloom-album",".product-detail-layout"],["/contact","main h1"],
   ]) {
     await page.goto(origin+path,{waitUntil:"networkidle"});
+    console.log("Checking",path);
     await page.locator(selector).first().waitFor();
+    assert.equal(await page.locator("main .route-copy").count(),0);
+    await page.locator("main img").evaluateAll(images=>Promise.all(images.map(img=>{img.loading="eager";return img.decode();})));
+    if (path === "/") {
+      const links = await page.locator(".store-item .item-link").evaluateAll(nodes => nodes.map(node => node.pathname));
+      assert.equal(links.length, 50);
+      assert.equal(new Set(links).size, 50);
+      assert.equal(await page.locator(".store-item img").count(), 50);
+      assert.deepEqual(await page.locator(".collection").evaluateAll(groups => groups.map(g => g.querySelectorAll(".store-item").length)), Array(10).fill(5));
+      for (const link of links) {
+        const detail = await fetch(origin + "/api/v1" + link.replace(/^\/shop/, ""));
+        assert.equal(detail.status, 200, link);
+        assert.equal((await detail.json()).slug, link.split("/").pop());
+      }
+    }
+    if (path.endsWith("/customise")) {
+      await page.locator("#cust-photo").setInputFiles("apps/web/public/images/wedding-768.webp");
+      await page.getByAltText("Your uploaded preview").evaluate(img=>img.decode());
+      await page.locator("#cust-text").fill("Our wedding");
+      await page.locator(".mockup-text-overlay").filter({hasText:"Our wedding"}).waitFor();
+    }
+    if (path==="/photography") assert.equal(await page.locator(".package-link").count(),12);
     for (const width of [360,390,430,768,1024,1366,1440,1600]) {
       await page.setViewportSize({width,height:900});
       await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve(true)))));
       const overflow = await page.evaluate(() => document.documentElement.scrollWidth-innerWidth);
       assert.equal(overflow,0,path+" "+width);
+      if ((width===390 || width===1440) && ["/about","/contact","/photography","/shop/products/portrait-frame/customise"].includes(path)) {
+        await page.screenshot({path:"artifacts/customer-"+path.split("/").pop()+"-"+width+".png",fullPage:true});
+      }
     }
+    assert.deepEqual(errors,[]);
     console.log(path,"passed 8 widths");
   }
 } finally {

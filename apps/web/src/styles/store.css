@@ -110,8 +110,9 @@ body:has(.store-home) .help-grid > div > svg { display:none; }
   .store-header .header-cart { gap:2px; }
   .store-home { padding-top:12px; }
   .banner,.wedding { grid-template-columns:1fr; }
-  .banner-art { grid-row:1; min-height:0; aspect-ratio:1.95; }
-  .slide-control { bottom:5px; right:5px; }
+  .banner-art { grid-row:1; min-height:0; display:flex; flex-direction:column; background:var(--soft-beige); }
+  .banner-art img { position:static; width:100%; height:auto; aspect-ratio:2; object-fit:cover; }
+  .slide-control { position:static; align-self:center; margin:8px 0 2px; border:1px solid var(--border); }
   .banner-copy { padding:14px 16px 16px; }
   .banner-copy h1 { font-size:clamp(26px,6vw,32px); margin:6px 0; }
   .banner-copy em { display:inline; }
@@ -142,5 +143,11 @@ body:has(.store-home) .help-grid > div > svg { display:none; }
   .banner-copy em { display:block; }
 }
 @media(min-width:701px) and (max-width:900px) {
-  .banner-art { min-height:310px; }
+  .banner-art { min-height:245px; }
 }
+
+
+.live-offer,.live-offer span { display:flex; align-items:center; gap:10px; flex-wrap:wrap; }
+.live-offer { margin-top:14px; padding:12px 18px; justify-content:space-between; color:var(--white); background:var(--charcoal); font-size:14px; overflow-wrap:anywhere; }
+.studio-contact { display:grid; gap:8px; font-style:normal; overflow-wrap:anywhere; }
+.studio-contact a { text-decoration:underline; text-underline-offset:4px; }

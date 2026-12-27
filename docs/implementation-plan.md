@@ -1,3 +1,5 @@
+> **Customer review** See [PRD §§2–3 coverage and remaining launch work](customer-acceptance.md) for the 28 page groups, imagery, verification and dependencies.
+
 > **R2 storefront** The [50-product storefront revision](storefront-50.md) supersedes R1 homepage, catalogue and enquiry details. R1 role and provider decisions remain open.
 
 > **Current scope** See the [storefront revision](storefront-revision.md) for the product-first homepage and the revised requirement for equal Admin and Super Admin permissions. Runtime permission changes are deferred.
@@ -35,3 +37,15 @@ Customer-site accessibility, auditability, test evidence and documentation apply
 - Deliverables are indexed in [Phase 00 overview](README.md). Approval decisions and missing information are listed separately in [Decisions](decisions.md) and [Integrations](integrations.md).
 - Review priority is the architecture and hosting/public-rendering choice (D01–D02), then access/audit boundaries and brand direction (D03–D04, D15). The Phase 01 prompt authorises the customer experience foundation. Obtain separate assignment for other application capability.
 - The workspace has no application source or scripts for build, API, functional or responsive tests. Those checks become applicable once the corresponding code and pages exist. Provider credentials and production deployment approval remain pending.
+
+## PRD section 3 customer account entry
+
+The customer request supersedes the separate account gate and header. The signed-out account now uses the login form. Login and registration use the existing studio photograph and shared storefront navigation, including recovery and account routes. Staff login is unchanged. See app/header.tsx, features/auth/auth-pages.tsx, features/account/account-pages.tsx and styles/account.css in apps/web/src.
+
+scripts/verify-customer-entry.mjs passed for login, register, signed-out account, forgot-password, reset-password and verify-email at 360, 390, 430, 768, 1024, 1366, 1440 and 1600 px. The first three passed password toggle and required input checks plus axe WCAG A/AA checks at 390, 768 and 1440. Isolated mobile registration and login and Phase 03 backend checks passed. Live email delivery remains outside this UI change.
+
+## PRD section 3 development role shortcuts
+
+Run npm run demo:enable on the migrated local memento_phase02 database, then npm run dev. On /login or signed-out /account the Customer, Admin and Super Admin buttons call the normal portal endpoints. These are real local privileges. Use only with disposable data and never share or tunnel the development server. The generated shared password is kept in the ignored apps/web/.env.development.local file. Enabling again rotates it. Run npm run demo:disable to remove the setting, deactivate the accounts and revoke sessions while preserving audit history. Do not migrate these accounts to staging or production.
+
+Implementation in apps/api/prisma/demo-accounts.ts, apps/web/vite.config.ts and features/auth/auth-pages.tsx. Verified with node scripts/verify-demo-login.mjs on Vite port 5173 for all roles and eight widths on both pages. Production JS checked for absence of the password and credential disclosure UI.

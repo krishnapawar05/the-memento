@@ -129,7 +129,8 @@ export async function applyCoinTransaction(tx: Prisma.TransactionClient, params:
 
 /**
  * Expires any unprocessed credit transactions whose expiry timestamp has passed.
- * Caps each debit to remaining available balance so a wallet never goes negative.
+ * Uses FEFO (first-expiring, first-out) allocation so already-spent older credits
+ * never cause newer unexpired coins to be mistakenly expired.
  */
 export async function expireDueCoins(tx: Prisma.TransactionClient, userId: string) {
   const now = new Date();
@@ -140,15 +141,58 @@ export async function expireDueCoins(tx: Prisma.TransactionClient, userId: strin
       expiredProcessed: false,
       expiresAt: { lte: now },
     },
-    orderBy: { expiresAt: "asc" },
-    take: 50,
+    orderBy: [{ expiresAt: "asc" }, { createdAt: "asc" }, { id: "asc" }],
+    take: 100,
   });
   if (due.length === 0) return 0;
+
+  // Compute net coins consumed by non-expiry debits (minus order-coin reversals which restore spent coins).
+  const [nonExpireDebits, reversedOrderCredits, allCredits] = await Promise.all([
+    tx.coinTransaction.aggregate({
+      where: { userId, direction: "DEBIT", type: { not: "EXPIRE" } },
+      _sum: { amount: true },
+    }),
+    tx.coinTransaction.aggregate({
+      where: { userId, direction: "CREDIT", type: "REVERSE_ORDER" },
+      _sum: { amount: true },
+    }),
+    tx.coinTransaction.findMany({
+      where: { userId, direction: "CREDIT", type: { not: "REVERSE_ORDER" } },
+      select: { id: true, amount: true, expiresAt: true, expiredProcessed: true, createdAt: true },
+      orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+    }),
+  ]);
+
+  let spentToAllocate = Math.max(
+    0,
+    (nonExpireDebits._sum.amount ?? 0) - (reversedOrderCredits._sum.amount ?? 0),
+  );
+
+  // Sort credits strictly FEFO: earliest expiresAt first, non-expiring last.
+  const fefoCredits = [...allCredits].sort((a, b) => {
+    const aTime = a.expiresAt ? a.expiresAt.getTime() : Number.MAX_SAFE_INTEGER;
+    const bTime = b.expiresAt ? b.expiresAt.getTime() : Number.MAX_SAFE_INTEGER;
+    if (aTime !== bTime) return aTime - bTime;
+    const cDiff = a.createdAt.getTime() - b.createdAt.getTime();
+    return cDiff !== 0 ? cDiff : a.id.localeCompare(b.id);
+  });
+
+  const remainingByTxId = new Map<string, number>();
+  for (const credit of fefoCredits) {
+    if (credit.expiredProcessed) {
+      remainingByTxId.set(credit.id, 0);
+      continue;
+    }
+    const consumed = Math.min(credit.amount, spentToAllocate);
+    spentToAllocate -= consumed;
+    remainingByTxId.set(credit.id, Math.max(0, credit.amount - consumed));
+  }
 
   let totalExpiredNow = 0;
   for (const row of due) {
     const wallet = await getOrCreateWallet(tx, userId);
-    const debitAmount = Math.min(row.amount, wallet.balance);
+    const unspentFromRow = remainingByTxId.get(row.id) ?? row.amount;
+    const debitAmount = Math.min(unspentFromRow, wallet.balance);
     await tx.coinTransaction.update({
       where: { id: row.id },
       data: { expiredProcessed: true },
@@ -161,7 +205,7 @@ export async function expireDueCoins(tx: Prisma.TransactionClient, userId: strin
         amount: debitAmount,
         source: "Coin expiry",
         idempotencyKey: `expire:${row.id}`,
-        reason: `Expired credit from ${row.source}`,
+        reason: `Expired unspent credit from ${row.source}`,
         metadata: { sourceTxId: row.id },
       });
       totalExpiredNow += debitAmount;
@@ -238,18 +282,46 @@ export async function reverseOrderCoins(
   reason: string,
 ) {
   const order = await tx.order.findUnique({ where: { id: orderId } });
-  if (!order || order.coinsApplied <= 0) return;
-  await applyCoinTransaction(tx, {
-    userId: order.userId,
-    type: "REVERSE_ORDER",
-    direction: "CREDIT",
-    amount: order.coinsApplied,
-    source: `Order reversal (${order.orderNumber})`,
-    idempotencyKey: `order-reverse:${order.id}`,
-    orderId: order.id,
-    actorId,
-    reason,
+  if (!order) return;
+
+  // 1. Restore coins redeemed on checkout (idempotent via order-reverse:<orderId>).
+  if (order.coinsApplied > 0) {
+    await applyCoinTransaction(tx, {
+      userId: order.userId,
+      type: "REVERSE_ORDER",
+      direction: "CREDIT",
+      amount: order.coinsApplied,
+      source: `Order reversal (${order.orderNumber})`,
+      idempotencyKey: `order-reverse:${order.id}`,
+      orderId: order.id,
+      actorId,
+      reason,
+    });
+  }
+
+  // 2. Claw back any purchase reward coins already earned for this order (capped safely to current balance).
+  const earnedTx = await tx.coinTransaction.findUnique({
+    where: { idempotencyKey: `order-earn:${order.id}` },
+    select: { id: true, amount: true },
   });
+  if (earnedTx && earnedTx.amount > 0) {
+    const wallet = await getOrCreateWallet(tx, order.userId);
+    const clawback = Math.min(earnedTx.amount, wallet.balance);
+    if (clawback > 0) {
+      await applyCoinTransaction(tx, {
+        userId: order.userId,
+        type: "REVERSE_ORDER",
+        direction: "DEBIT",
+        amount: clawback,
+        source: `Purchase reward reversal (${order.orderNumber})`,
+        idempotencyKey: `order-earn-reverse:${order.id}`,
+        orderId: order.id,
+        actorId,
+        reason,
+        metadata: { earnedTxId: earnedTx.id, originalEarned: earnedTx.amount, reversedAmount: clawback },
+      });
+    }
+  }
 }
 
 export async function awardPurchaseCoins(

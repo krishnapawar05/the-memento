@@ -1,3 +1,4 @@
+import { useSiteSettings } from "./site-settings";
 import { Headphones, Truck } from "lucide-react";
 import { apiRequest } from "@/features/auth/api";
 import { useAuth } from "@/features/auth/auth-context";
@@ -162,20 +163,9 @@ function MobileMenu() {
 }
 
 export function Header() {
-  const storefront = useLocation().pathname === "/";
-  const [announcement, setAnnouncement] = useState<string | null>(null);
-
-  useEffect(() => {
-    const controller = new AbortController();
-    fetch("/api/v1/site-settings", { signal: controller.signal })
-      .then((res) => (res.ok ? res.json() : null))
-      .then((data: { announcement?: string | null } | null) => {
-        if (!controller.signal.aborted && data?.announcement) setAnnouncement(data.announcement);
-      })
-      .catch(() => {});
-    return () => controller.abort();
-  }, []);
-
+  const { pathname } = useLocation();
+  const storefront = ["/", "/login", "/register", "/forgot-password", "/reset-password", "/verify-email", "/account"].includes(pathname) || pathname.startsWith("/account/");
+  const announcement = useSiteSettings()?.announcement;
   return (
     <header className={storefront ? "site-header store-header" : "site-header"}>
       {announcement && (

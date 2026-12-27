@@ -40,6 +40,37 @@
   gap: 1rem;
 }
 
+.rewards-status-strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem 1.5rem;
+  padding: 0.9rem 1.15rem;
+  background: var(--soft-beige);
+  border: 1px solid var(--border);
+  font-size: 0.9rem;
+}
+
+.rewards-filter-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 0.75rem;
+}
+
+.rewards-filter-bar .field-wrap {
+  min-width: 11rem;
+}
+
+.rewards-pagination {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding-top: 0.5rem;
+  font-size: 0.88rem;
+}
+
 .coin-credit {
   color: #214e34;
   font-weight: 600;
@@ -68,6 +99,26 @@
   border-bottom: 0;
 }
 
+.watch-player-wrap {
+  background: var(--charcoal);
+  border: 1px solid var(--border);
+  overflow: hidden;
+}
+
+.watch-video-el {
+  display: block;
+  width: 100%;
+  max-height: 24rem;
+  background: var(--charcoal);
+}
+
+.watch-video-fallback {
+  padding: 1.5rem;
+  background: var(--soft-beige);
+  color: var(--charcoal);
+  font-size: 0.9rem;
+}
+
 .watch-progress-bar {
   width: 100%;
   height: 0.75rem;
@@ -84,6 +135,62 @@
 .active-watch-panel,
 .active-game-panel {
   border-color: var(--muted-gold);
+}
+
+/* Studio Spin Wheel (editorial palette, non-casino) */
+.wheel-stage {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1rem;
+  padding: 0.75rem 0;
+}
+
+.wheel-pointer {
+  width: 0;
+  height: 0;
+  border-left: 10px solid transparent;
+  border-right: 10px solid transparent;
+  border-top: 16px solid var(--charcoal);
+  margin-bottom: -0.6rem;
+  z-index: 2;
+}
+
+.wheel-svg {
+  width: min(100%, 17rem);
+  height: auto;
+  display: block;
+  transition: transform 2.2s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* Interactive Scratch Card */
+.scratch-card-wrap {
+  position: relative;
+  width: min(100%, 24rem);
+  min-height: 7.5rem;
+  border: 1px solid var(--muted-gold);
+  background: var(--warm-ivory);
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  user-select: none;
+  touch-action: none;
+}
+
+.scratch-prize-underlay {
+  padding: 1.25rem;
+  text-align: center;
+  font-family: var(--heading-face);
+  font-size: 1.25rem;
+  color: var(--charcoal);
+}
+
+.scratch-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  cursor: crosshair;
 }
 
 .scratch-surface {
@@ -103,6 +210,27 @@
   border-color: var(--muted-gold);
 }
 
+/* Daily Check-in strip */
+.checkin-strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.checkin-day {
+  padding: 0.45rem 0.7rem;
+  border: 1px solid var(--border);
+  background: var(--white);
+  font-size: 0.8rem;
+}
+
+.checkin-day-done {
+  background: var(--charcoal);
+  color: var(--warm-ivory);
+  border-color: var(--charcoal);
+}
+
+/* Memory Matching */
 .memory-grid {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -118,6 +246,7 @@
   font-size: 0.78rem;
   letter-spacing: 0.04em;
   padding: 0.5rem;
+  transition: background-color 180ms ease, color 180ms ease;
 }
 
 .memory-open {
@@ -138,6 +267,28 @@
 .quiz-question legend {
   font-weight: 600;
   margin-bottom: 0.25rem;
+}
+
+.game-chip-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  font-size: 0.8rem;
+  color: var(--muted-ink);
+  margin-bottom: 0.5rem;
+}
+
+.game-chip-done {
+  color: #214e34;
+  font-weight: 600;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .wheel-svg,
+  .watch-progress-fill,
+  .memory-card {
+    transition: none;
+  }
 }
 
 @media (max-width: 960px) {

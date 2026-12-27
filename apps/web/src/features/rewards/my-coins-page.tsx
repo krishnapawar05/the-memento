@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import { EmptyState, ErrorState, LoadingState, Notification } from "@/components/shared/feedback";
 import { Card, SectionHeading } from "@/components/shared/presentation";
 import { Button } from "@/components/ui/button";
+import { FormField } from "@/components/ui/forms";
 import { AccountShell } from "@/features/account/account-pages";
 import { apiRequest, ClientApiError } from "@/features/auth/api";
 import { useAuth } from "@/features/auth/auth-context";
@@ -34,6 +35,7 @@ type CoinsResponse = {
     expiresAt: string | null;
     createdAt: string;
   }>;
+  pagination?: { page: number; limit: number; total: number; pages: number };
 };
 
 type HistoryResponse = {
@@ -54,27 +56,52 @@ type HistoryResponse = {
   }>;
 };
 
+const TX_TYPE_OPTIONS = [
+  "",
+  "EARN_PURCHASE",
+  "EARN_VIDEO",
+  "EARN_GAME",
+  "EARN_REVIEW",
+  "EARN_CAMPAIGN",
+  "EARN_REFERRAL",
+  "ADMIN_CREDIT",
+  "ADMIN_DEBIT",
+  "RESERVE_ORDER",
+  "REDEEM_ORDER",
+  "REVERSE_ORDER",
+  "EXPIRE",
+] as const;
+
 function fmtDate(value: string) {
-  return new Date(value).toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short" });
+  return new Date(value).toLocaleString("en-IN", {
+    timeZone: "Asia/Kolkata",
+    dateStyle: "medium",
+    timeStyle: "short",
+  });
 }
 
 export function MyCoinsPage() {
   const { user } = useAuth();
   const [data, setData] = useState<CoinsResponse | null>(null);
   const [history, setHistory] = useState<HistoryResponse | null>(null);
+  const [typeFilter, setTypeFilter] = useState("");
+  const [directionFilter, setDirectionFilter] = useState("");
+  const [page, setPage] = useState(1);
   const [error, setError] = useState("");
 
   useEffect(() => {
     if (!user) return;
-    Promise.all([
-      apiRequest<CoinsResponse>("/me/coins"),
-      apiRequest<HistoryResponse>("/me/rewards/history"),
-    ])
-      .then(([coins, hist]) => {
-        setData(coins);
-        setHistory(hist);
-      })
+    const params = new URLSearchParams({ page: String(page), limit: "20" });
+    if (typeFilter) params.set("type", typeFilter);
+    if (directionFilter) params.set("direction", directionFilter);
+    apiRequest<CoinsResponse>(`/me/coins?${params.toString()}`)
+      .then(setData)
       .catch((err) => setError(err instanceof ClientApiError ? err.message : "Could not load your coin wallet."));
+  }, [user, page, typeFilter, directionFilter]);
+
+  useEffect(() => {
+    if (!user) return;
+    apiRequest<HistoryResponse>("/me/rewards/history").then(setHistory).catch(() => {});
   }, [user]);
 
   return (
@@ -86,7 +113,7 @@ export function MyCoinsPage() {
         <div className="account-stack">
           {data.config.isFixtureDefault && (
             <Notification>
-              Estimated value uses the current configurable development rate (1 coin = {formatMoney(data.config.coinValueMinor, "INR")}).
+              Estimated value uses the current configurable development rate (1 coin = {formatMoney(data.config.coinValueMinor, "INR")}). Timestamps shown in IST.
             </Notification>
           )}
 
@@ -121,37 +148,76 @@ export function MyCoinsPage() {
 
           <section className="rewards-section" aria-labelledby="coin-ledger-title">
             <SectionHeading id="coin-ledger-title" label="Immutable transaction ledger" title="Coin history" />
+            <div className="rewards-filter-bar">
+              <FormField id="coin-type-filter" label="Source / type">
+                <select
+                  id="coin-type-filter"
+                  className="ui-input"
+                  value={typeFilter}
+                  onChange={(e) => { setTypeFilter(e.target.value); setPage(1); }}
+                >
+                  {TX_TYPE_OPTIONS.map((t) => (
+                    <option key={t || "ALL"} value={t}>{t ? t.replace(/_/g, " ") : "All types"}</option>
+                  ))}
+                </select>
+              </FormField>
+              <FormField id="coin-dir-filter" label="Direction">
+                <select
+                  id="coin-dir-filter"
+                  className="ui-input"
+                  value={directionFilter}
+                  onChange={(e) => { setDirectionFilter(e.target.value); setPage(1); }}
+                >
+                  <option value="">Credits & debits</option>
+                  <option value="CREDIT">Credits only</option>
+                  <option value="DEBIT">Debits only</option>
+                </select>
+              </FormField>
+            </div>
+
             {data.transactions.length === 0 ? (
-              <EmptyState title="No coin transactions yet" description="Earn your first coins through games, Watch & Earn, reviews, or verified orders." />
+              <EmptyState title="No matching transactions" description="Adjust filters or earn coins through games, Watch & Earn, reviews, or verified orders." />
             ) : (
-              <div className="table-scroll" tabIndex={0} role="region" aria-label="Coin transaction history">
-                <table className="audit-table">
-                  <thead>
-                    <tr>
-                      <th>Date & time</th>
-                      <th>Source</th>
-                      <th>Type</th>
-                      <th>Change</th>
-                      <th>Balance after</th>
-                      <th>Expiry</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {data.transactions.map((tx) => (
-                      <tr key={tx.id}>
-                        <td>{fmtDate(tx.createdAt)}</td>
-                        <td>{tx.source}</td>
-                        <td>{tx.type.replace(/_/g, " ")}</td>
-                        <td className={tx.direction === "CREDIT" ? "coin-credit" : "coin-debit"}>
-                          {tx.direction === "CREDIT" ? "+" : "−"}{tx.amount}
-                        </td>
-                        <td>{tx.balanceAfter}</td>
-                        <td>{tx.expiresAt ? new Date(tx.expiresAt).toLocaleDateString("en-IN") : "—"}</td>
+              <>
+                <div className="table-scroll" tabIndex={0} role="region" aria-label="Coin transaction history">
+                  <table className="audit-table">
+                    <thead>
+                      <tr>
+                        <th>Date & time (IST)</th>
+                        <th>Source</th>
+                        <th>Type</th>
+                        <th>Change</th>
+                        <th>Balance after</th>
+                        <th>Expiry</th>
                       </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
+                    </thead>
+                    <tbody>
+                      {data.transactions.map((tx) => (
+                        <tr key={tx.id}>
+                          <td>{fmtDate(tx.createdAt)}</td>
+                          <td>{tx.source}</td>
+                          <td>{tx.type.replace(/_/g, " ")}</td>
+                          <td className={tx.direction === "CREDIT" ? "coin-credit" : "coin-debit"}>
+                            {tx.direction === "CREDIT" ? "+" : "−"}{tx.amount}
+                          </td>
+                          <td>{tx.balanceAfter}</td>
+                          <td>{tx.expiresAt ? new Date(tx.expiresAt).toLocaleDateString("en-IN") : "—"}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+
+                {data.pagination && data.pagination.pages > 1 && (
+                  <div className="rewards-pagination">
+                    <span>Page {data.pagination.page} of {data.pagination.pages} ({data.pagination.total} records)</span>
+                    <div className="photo-actions">
+                      <Button type="button" variant="outline" disabled={page <= 1} onClick={() => setPage((p) => Math.max(1, p - 1))}>Previous</Button>
+                      <Button type="button" variant="outline" disabled={page >= data.pagination.pages} onClick={() => setPage((p) => p + 1)}>Next</Button>
+                    </div>
+                  </div>
+                )}
+              </>
             )}
           </section>
 

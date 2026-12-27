@@ -28,6 +28,8 @@ export const footerGroups = [
     { label: "Couples & family", to: "/photography/family" },
     { label: "Portraits & studio", to: "/photography/portraits" },
     { label: "Portfolio", to: "/portfolio" },
+    { label: "Photography gallery", to: "/gallery" },
+    { label: "My Gallery", to: "/account/gallery" },
   ] },
   { title: "Shop", links: [
     { label: "Frames", to: "/shop/category/photo-frames" },
@@ -39,6 +41,7 @@ export const footerGroups = [
   { title: "Help & information", links: [
     { label: "Contact & support", to: "/contact" },
     { label: "FAQ", to: "/faq" },
+    { label: "Feedback & reviews", to: "/feedback" },
     { label: "About the studio", to: "/about" },
     { label: "Shipping", to: "/policies/shipping" },
     { label: "Refunds", to: "/policies/refunds" },

@@ -65,6 +65,8 @@ export type QuoteDto = {
   coupon: { applied: boolean; code: string | null; discountMinor: number; message: string | null };
   deliveryOption: { id: "standard" | "express"; label: string; description: string };
   shippingMinor: number;
+  codSurchargeMinor?: number;
+  codSurchargeReason?: string | null;
   taxMinor: number;
   taxRateBps: number;
   totalMinor: number;

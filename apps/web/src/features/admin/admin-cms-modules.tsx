@@ -77,22 +77,41 @@ function CustomersModule() {
 function FeedbackModerationModule({ onlyTestimonials = false }: { onlyTestimonials?: boolean }) {
   const { csrfToken } = useAuth();
   const [items, setItems] = useState<AnyRow[] | null>(null);
+  const [productReviews, setProductReviews] = useState<AnyRow[]>([]);
+  const [serviceReviews, setServiceReviews] = useState<AnyRow[]>([]);
+  const [statusFilter, setStatusFilter] = useState("");
+  const [kindFilter, setKindFilter] = useState(onlyTestimonials ? "TESTIMONIAL" : "");
+  const [replyById, setReplyById] = useState<Record<string, string>>({});
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
 
   const load = useCallback(() => {
-    apiRequest<{ items: AnyRow[] }>("/admin/feedback")
-      .then((res) => setItems(onlyTestimonials ? res.items.filter((i) => i.kind === "TESTIMONIAL") : res.items))
+    const params = new URLSearchParams();
+    if (statusFilter) params.set("status", statusFilter);
+    if (onlyTestimonials) params.set("kind", "TESTIMONIAL");
+    else if (kindFilter) params.set("kind", kindFilter);
+    apiRequest<{ items: AnyRow[] }>(`/admin/feedback?${params.toString()}`)
+      .then((res) => setItems(res.items))
       .catch((err) => setError(err instanceof ClientApiError ? err.message : "Could not load feedback."));
-  }, [onlyTestimonials]);
+    if (!onlyTestimonials) {
+      apiRequest<{ productReviews: AnyRow[]; serviceReviews: AnyRow[] }>("/admin/reviews")
+        .then((res) => {
+          setProductReviews(res.productReviews);
+          setServiceReviews(res.serviceReviews);
+        })
+        .catch(() => {});
+    }
+  }, [onlyTestimonials, statusFilter, kindFilter]);
   useEffect(() => { load(); }, [load]);
 
   async function moderate(id: string, status: "APPROVED" | "REJECTED" | "HIDDEN") {
+    setNotice(""); setError("");
+    const customReply = replyById[id]?.trim();
     try {
       await apiRequest(`/admin/feedback/${id}/moderate`, {
         method: "POST",
         csrfToken,
-        body: { status, staffResponse: `Marked ${status} by staff` },
+        body: { status, staffResponse: customReply || `Marked ${status} by staff` },
       });
       setNotice(`Submission marked ${status}.`);
       load();
@@ -101,33 +120,132 @@ function FeedbackModerationModule({ onlyTestimonials = false }: { onlyTestimonia
     }
   }
 
+  async function moderateReview(kind: "product" | "service", id: string, decision: "APPROVE" | "REJECT" | "HIDE") {
+    setNotice(""); setError("");
+    const customReply = replyById[`${kind}:${id}`]?.trim();
+    try {
+      await apiRequest(`/admin/reviews/${kind}/${id}/moderate`, {
+        method: "POST",
+        csrfToken,
+        body: { decision, ...(customReply ? { staffResponse: customReply } : {}) },
+      });
+      setNotice(`${kind === "product" ? "Product" : "Service"} review updated (${decision}).`);
+      load();
+    } catch (err) {
+      setError(err instanceof ClientApiError ? err.message : "Review moderation failed.");
+    }
+  }
+
   return (
-    <Card className="account-panel">
-      <h2>{onlyTestimonials ? "Testimonials moderation" : "Feedback & reviews moderation"}</h2>
-      {error && <Notification tone="error">{error}</Notification>}
-      {notice && <Notification>{notice}</Notification>}
-      {!items ? <LoadingState /> : items.length === 0 ? <EmptyState title="No submissions yet" description="Customer submissions will appear here." /> : (
-        <div className="table-scroll" tabIndex={0} role="region" aria-label="Feedback moderation table">
-          <table className="audit-table">
-            <thead><tr><th>Subject</th><th>Kind</th><th>Status</th><th>Action</th></tr></thead>
-            <tbody>
-              {items.map((f) => (
-                <tr key={String(f.id)}>
-                  <td>{String(f.subject)}</td>
-                  <td>{String(f.kind)}</td>
-                  <td>{String(f.status)}</td>
-                  <td className="admin-inline-actions">
-                    <Button type="button" variant="outline" onClick={() => moderate(String(f.id), "APPROVED")}>Approve</Button>
-                    <Button type="button" variant="outline" onClick={() => moderate(String(f.id), "HIDDEN")}>Hide</Button>
-                    <Button type="button" variant="outline" onClick={() => moderate(String(f.id), "REJECTED")}>Reject</Button>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+    <div className="account-stack">
+      <Card className="account-panel">
+        <div className="admin-toolbar">
+          <h2>{onlyTestimonials ? "Testimonials moderation" : "Feedback & reviews moderation"}</h2>
+          <div className="admin-inline-actions">
+            <select
+              aria-label="Filter feedback by status"
+              className="ui-input"
+              value={statusFilter}
+              onChange={(e) => setStatusFilter(e.target.value)}
+            >
+              <option value="">All statuses</option>
+              <option value="PENDING">Pending</option>
+              <option value="APPROVED">Approved</option>
+              <option value="REJECTED">Rejected</option>
+              <option value="HIDDEN">Hidden</option>
+            </select>
+            {!onlyTestimonials && (
+              <select
+                aria-label="Filter feedback by type"
+                className="ui-input"
+                value={kindFilter}
+                onChange={(e) => setKindFilter(e.target.value)}
+              >
+                <option value="">All types</option>
+                <option value="FEEDBACK">Feedback</option>
+                <option value="TESTIMONIAL">Testimonial</option>
+                <option value="SUGGESTION">Suggestion</option>
+                <option value="COMPLAINT">Complaint</option>
+              </select>
+            )}
+          </div>
         </div>
+        {error && <Notification tone="error">{error}</Notification>}
+        {notice && <Notification>{notice}</Notification>}
+        {!items ? <LoadingState /> : items.length === 0 ? <EmptyState title="No submissions yet" description="Customer submissions will appear here." /> : (
+          <div className="account-stack">
+            {items.map((f) => {
+              const id = String(f.id);
+              return (
+                <Card key={id} className="account-panel">
+                  <p className="eyebrow">
+                    {String(f.kind)} · {String(f.status)}
+                    {f.rating ? ` · ${String(f.rating)}/5` : ""}
+                    {f.attribution ? ` · ${String(f.attribution)}` : ""}
+                  </p>
+                  <h3>{String(f.subject)}</h3>
+                  <p>{String(f.message)}</p>
+                  <FormField id={`reply-${id}`} label="Official studio response">
+                    <Input
+                      id={`reply-${id}`}
+                      value={replyById[id] ?? String(f.staffResponse ?? "")}
+                      onChange={(e) => setReplyById((prev) => ({ ...prev, [id]: e.target.value }))}
+                      placeholder="Write a public response or moderation note…"
+                    />
+                  </FormField>
+                  <div className="admin-inline-actions">
+                    <Button type="button" variant="outline" onClick={() => moderate(id, "APPROVED")}>Approve</Button>
+                    <Button type="button" variant="outline" onClick={() => moderate(id, "HIDDEN")}>Hide</Button>
+                    <Button type="button" variant="outline" onClick={() => moderate(id, "REJECTED")}>Reject</Button>
+                  </div>
+                </Card>
+              );
+            })}
+          </div>
+        )}
+      </Card>
+
+      {!onlyTestimonials && (productReviews.length > 0 || serviceReviews.length > 0) && (
+        <Card className="account-panel">
+          <h3>Product & photography service reviews</h3>
+          <div className="account-stack">
+            {productReviews.map((r) => {
+              const id = String(r.id);
+              const key = `product:${id}`;
+              const label = r.approvedAt && !r.hidden ? "APPROVED" : r.hidden ? "HIDDEN" : "PENDING";
+              return (
+                <Card key={key} className="account-panel">
+                  <p className="eyebrow">Product · {String((r.product as AnyRow)?.name ?? "")} · {String(r.rating)}/5 · {label}</p>
+                  <h4>{String(r.title)}</h4>
+                  <p>{String(r.quote)}</p>
+                  <div className="admin-inline-actions">
+                    <Button type="button" variant="outline" onClick={() => moderateReview("product", id, "APPROVE")}>Approve</Button>
+                    <Button type="button" variant="outline" onClick={() => moderateReview("product", id, "HIDE")}>Hide</Button>
+                    <Button type="button" variant="outline" onClick={() => moderateReview("product", id, "REJECT")}>Reject</Button>
+                  </div>
+                </Card>
+              );
+            })}
+            {serviceReviews.map((r) => {
+              const id = String(r.id);
+              const key = `service:${id}`;
+              const label = r.approvedAt && !r.hidden ? "APPROVED" : r.hidden ? "HIDDEN" : "PENDING";
+              return (
+                <Card key={key} className="account-panel">
+                  <p className="eyebrow">Service · {String((r.service as AnyRow)?.title ?? "")} · {String(r.rating)}/5 · {label}</p>
+                  <p>{String(r.quote)}</p>
+                  <div className="admin-inline-actions">
+                    <Button type="button" variant="outline" onClick={() => moderateReview("service", id, "APPROVE")}>Approve</Button>
+                    <Button type="button" variant="outline" onClick={() => moderateReview("service", id, "HIDE")}>Hide</Button>
+                    <Button type="button" variant="outline" onClick={() => moderateReview("service", id, "REJECT")}>Reject</Button>
+                  </div>
+                </Card>
+              );
+            })}
+          </div>
+        </Card>
       )}
-    </Card>
+    </div>
   );
 }
 
@@ -306,6 +424,8 @@ function SettingsManager() {
 }
 
 function AnalyticsModule() {
+  const [fromDate, setFromDate] = useState("");
+  const [toDate, setToDate] = useState("");
   const [data, setData] = useState<{
     sales: { paidOrders: number; grossRevenueMinor: number; netRevenueMinor: number; refundsMinor: number; averageOrderValueMinor: number; couponDiscountsMinor: number; coinDiscountsMinor: number };
     customerAcquisition: { newCustomers: number; verifiedCustomers: number };
@@ -318,9 +438,16 @@ function AnalyticsModule() {
   } | null>(null);
   const [error, setError] = useState("");
 
-  useEffect(() => {
-    apiRequest<typeof data>("/admin/analytics/full").then(setData).catch((err) => setError(err instanceof ClientApiError ? err.message : "Could not load analytics."));
-  }, []);
+  const load = useCallback(() => {
+    const qs = new URLSearchParams();
+    if (fromDate) qs.set("from", new Date(`${fromDate}T00:00:00.000Z`).toISOString());
+    if (toDate) qs.set("to", new Date(`${toDate}T23:59:59.999Z`).toISOString());
+    apiRequest<typeof data>(`/admin/analytics/full?${qs.toString()}`)
+      .then(setData)
+      .catch((err) => setError(err instanceof ClientApiError ? err.message : "Could not load analytics."));
+  }, [fromDate, toDate]);
+
+  useEffect(() => { load(); }, [load]);
 
   if (error) return <ErrorState title="Analytics unavailable" description={error} />;
   if (!data) return <LoadingState label="Computing PostgreSQL reports…" />;
@@ -329,7 +456,11 @@ function AnalyticsModule() {
     <div className="account-stack">
       <div className="admin-toolbar">
         <h2>Full platform analytics (no private PII)</h2>
-        <Button type="button" variant="outline" onClick={() => { window.location.href = "/api/v1/admin/analytics/export"; }}>Export CSV</Button>
+        <div className="admin-inline-actions">
+          <Input type="date" aria-label="Analytics start date" value={fromDate} onChange={(e) => setFromDate(e.target.value)} />
+          <Input type="date" aria-label="Analytics end date" value={toDate} onChange={(e) => setToDate(e.target.value)} />
+          <Button type="button" variant="outline" onClick={() => { window.location.href = "/api/v1/admin/analytics/export"; }}>Export CSV</Button>
+        </div>
       </div>
       <div className="admin-kpi-grid">
         <Card className="admin-kpi-card"><p className="eyebrow">Net paid revenue</p><strong>{formatMoney(data.sales.netRevenueMinor, "INR")}</strong></Card>
@@ -345,6 +476,7 @@ function AnalyticsModule() {
         <AccessibleBarChart title="Top products (actual orders)" rows={data.productPerformance.map((r) => ({ label: r.name, value: r.revenueMinor, display: `${r.quantity} · ${formatMoney(r.revenueMinor, "INR")}` }))} />
         <AccessibleBarChart title="Bookings by status" rows={data.bookings.byStatus.map((r) => ({ label: r.status.replace(/_/g, " "), value: r.count, display: String(r.count) }))} />
         <AccessibleBarChart title="Coin ledger breakdown" rows={data.coinLiability.byType.map((r) => ({ label: r.type.replace(/_/g, " "), value: r.amount, display: `${r.amount} coins (${r.count})` }))} />
+        <AccessibleBarChart title="AI generation usage" rows={data.aiUsage.map((r) => ({ label: `${r.operation} · ${r.status}`, value: r.count, display: String(r.count) }))} />
         <AccessibleBarChart title="Admin activity by module" rows={data.adminActivity.map((r) => ({ label: r.module, value: r.count, display: String(r.count) }))} />
       </div>
     </div>
@@ -354,6 +486,8 @@ function AnalyticsModule() {
 function NotificationsManager() {
   const { csrfToken } = useAuth();
   const [items, setItems] = useState<AnyRow[] | null>(null);
+  const [deliveries, setDeliveries] = useState<AnyRow[]>([]);
+  const [subscribersCount, setSubscribersCount] = useState<number | null>(null);
   const [title, setTitle] = useState("");
   const [message, setMessage] = useState("");
   const [notice, setNotice] = useState("");
@@ -363,8 +497,28 @@ function NotificationsManager() {
     apiRequest<{ items: AnyRow[] }>("/admin/notifications")
       .then((r) => setItems(r.items))
       .catch((err) => setError(err instanceof ClientApiError ? err.message : "Could not load notifications."));
+    apiRequest<{ items: AnyRow[] }>("/admin/notification-deliveries")
+      .then((r) => setDeliveries(r.items))
+      .catch(() => {});
+    apiRequest<{ totalSubscribed: number }>("/admin/newsletter")
+      .then((r) => setSubscribersCount(r.totalSubscribed))
+      .catch(() => {});
   }, []);
   useEffect(() => { load(); }, [load]);
+
+  async function processQueue() {
+    setNotice(""); setError("");
+    try {
+      const res = await apiRequest<{ processed: number; awaitingCredentials: number }>("/admin/notification-deliveries/process-queue", {
+        method: "POST",
+        csrfToken,
+      });
+      setNotice(`Queue checked: ${res.processed} queued item(s), ${res.awaitingCredentials} awaiting provider credentials.`);
+      load();
+    } catch (err) {
+      setError(err instanceof ClientApiError ? err.message : "Queue processing failed.");
+    }
+  }
 
   async function create(e: FormEvent) {
     e.preventDefault();
@@ -403,6 +557,23 @@ function NotificationsManager() {
             <table className="audit-table">
               <thead><tr><th>Title</th><th>Audience</th><th>Channel</th><th>Status</th></tr></thead>
               <tbody>{items.map((n) => <tr key={String(n.id)}><td>{String(n.title)}</td><td>{String(n.audience)}</td><td>{String(n.channel)}</td><td>{String(n.status)}</td></tr>)}</tbody>
+            </table>
+          </div>
+        )}
+      </Card>
+      <Card className="account-panel">
+        <div className="admin-toolbar">
+          <div>
+            <h2>Delivery outbox (Email / WhatsApp / In-app)</h2>
+            {subscribersCount !== null && <p className="sample-note">Active newsletter subscribers: {subscribersCount}</p>}
+          </div>
+          <Button type="button" variant="outline" onClick={processQueue}>Check delivery queue</Button>
+        </div>
+        {deliveries.length === 0 ? <EmptyState title="No queued deliveries" description="Order, booking, refund and campaign alerts appear here." /> : (
+          <div className="table-scroll" tabIndex={0} role="region" aria-label="Notification delivery outbox">
+            <table className="audit-table">
+              <thead><tr><th>Template</th><th>Channel</th><th>Status</th><th>Recipient</th></tr></thead>
+              <tbody>{deliveries.slice(0, 20).map((d) => <tr key={String(d.id)}><td>{String(d.template)}</td><td>{String(d.channel)}</td><td>{String(d.status)}</td><td>{String(d.recipient)}</td></tr>)}</tbody>
             </table>
           </div>
         )}

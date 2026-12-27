@@ -1,4 +1,5 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { useSiteSettings } from "./site-settings";
+import { useState, type FormEvent } from "react";
 import { ArrowRight, Headphones, Mail } from "lucide-react";
 import { Link } from "react-router-dom";
 import { Notification } from "@/components/shared/feedback";
@@ -7,14 +8,6 @@ import { FormField, Input } from "@/components/ui/forms";
 import { Wordmark } from "./header";
 import { footerGroups } from "./navigation";
 
-type PublicSettings = {
-  brandName: string;
-  supportEmail: string | null;
-  supportPhone: string | null;
-  studioAddress: string | null;
-  businessHours: string | null;
-  isFixture: boolean;
-};
 
 function HelpAndNewsletter() {
   const [email, setEmail] = useState("");
@@ -86,20 +79,8 @@ function HelpAndNewsletter() {
 }
 
 export function Footer() {
-  const [settings, setSettings] = useState<PublicSettings | null>(null);
-
-  useEffect(() => {
-    const controller = new AbortController();
-    fetch("/api/v1/site-settings", { signal: controller.signal })
-      .then((res) => (res.ok ? res.json() : null))
-      .then((data: PublicSettings | null) => {
-        if (!controller.signal.aborted && data) setSettings(data);
-      })
-      .catch(() => {});
-    return () => controller.abort();
-  }, []);
-
-  const hasApprovedContact = Boolean(settings && (settings.supportEmail || settings.supportPhone || settings.studioAddress));
+  const settings = useSiteSettings();
+  const hasApprovedContact = Boolean(settings && (settings.supportEmail || settings.supportPhone || settings.studioAddress || settings.businessHours));
 
   return (
     <footer>

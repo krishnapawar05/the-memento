@@ -1,12 +1,14 @@
+import { SiteSettingsProvider } from "./site-settings";
 import { lazy, Suspense, useEffect, useState } from "react";
 import { BrowserRouter, Route, Routes, useLocation } from "react-router-dom";
 import { Header } from "./header";
 import { Footer } from "./footer";
 import { LoadingState } from "@/components/shared/feedback";
+import { ErrorBoundary } from "@/components/shared/error-boundary";
 import { HomePage } from "@/features/home/home-page";
 import { homeFixtures } from "@/features/home/content";
 import { AuthProvider } from "@/features/auth/auth-context";
-import { trackPageView } from "@/lib/analytics";
+import { initGa4, trackPageView } from "@/lib/analytics";
 import { pendingTitle } from "./navigation";
 
 const Services = lazy(() => import("@/features/photography/services").then((module) => ({ default: module.ServicesPage })));
@@ -63,10 +65,18 @@ const ReferralsLoyalty = lazy(() => import("@/features/marketing/referrals-loyal
 const RouteMessage = lazy(() => import("./route-message"));
 
 function LiveHomePage() {
+  const [offers,setOffers] = useState(homeFixtures.offers);
   const [testimonials, setTestimonials] = useState(homeFixtures.testimonials);
 
   useEffect(() => {
     const controller = new AbortController();
+    fetch("/api/v1/offers", { signal: controller.signal })
+      .then(res => res.ok ? res.json() : null)
+      .then((data: { items: {title:string;description:string;live:boolean;usageRemaining:number|null;fixture:boolean}[] } | null) => {
+        if (!controller.signal.aborted && data) setOffers(data.items
+          .filter(o => o.live && o.usageRemaining !== 0 && !o.fixture)
+          .slice(0,1).map(o => ({ title:o.title, description:o.description, href:"/offers" })));
+      }).catch(() => {});
     fetch("/api/v1/testimonials", { signal: controller.signal })
       .then((res) => (res.ok ? res.json() : null))
       .then((payload: { items?: Array<{ quote: string; attribution: string }> } | null) => {
@@ -79,13 +89,14 @@ function LiveHomePage() {
     return () => controller.abort();
   }, []);
 
-  return <HomePage content={{ ...homeFixtures, testimonials }} />;
+  return <HomePage content={{ ...homeFixtures, offers, testimonials }} />;
 }
 
 function PageLifecycle() {
   const { pathname, hash } = useLocation();
 
   useEffect(() => {
+    initGa4();
     const title = pendingTitle(pathname);
     document.title = pathname === "/"
       ? "THE MEMENTO | Personalised Photo Gifts, Frames & Albums"
@@ -106,11 +117,13 @@ function PageLifecycle() {
 export function App() {
   return (
     <AuthProvider>
+      <SiteSettingsProvider>
       <BrowserRouter>
         <PageLifecycle />
         <a href="#main-content" className="skip-link">Skip to content</a>
         <Header />
         <main id="main-content" tabIndex={-1}>
+          <ErrorBoundary>
           <Suspense fallback={<LoadingState label="Loading page…" />}>
             <Routes>
               <Route path="/" element={<LiveHomePage />} />
@@ -172,9 +185,11 @@ export function App() {
               <Route path="*" element={<RouteMessage />} />
             </Routes>
           </Suspense>
+          </ErrorBoundary>
         </main>
         <Footer />
       </BrowserRouter>
+      </SiteSettingsProvider>
     </AuthProvider>
   );
 }

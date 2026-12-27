@@ -239,7 +239,7 @@ export function BookingFlowPage() {
           <p className="eyebrow">Photography booking</p>
           <h1>Book {service.title}.</h1>
           <p className="sample-note">
-            Step {step} of 4 · Availability is locked transactionally to prevent double booking.
+            Step {step} of 4 · Choose a package, date and time, then review your request.
           </p>
         </div>
         <Button asChild variant="outline">

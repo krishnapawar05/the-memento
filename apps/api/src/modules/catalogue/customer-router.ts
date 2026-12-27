@@ -1,12 +1,11 @@
 import { createHash, randomUUID } from "node:crypto";
 import { mkdir, readFile, unlink, writeFile } from "node:fs/promises";
-import path from "node:path";
-import { fileURLToPath } from "node:url";
 import { Router } from "express";
 import sharp from "sharp";
 import { z } from "zod";
 import { db } from "../../db.js";
 import { ApiError, found } from "../../http/errors.js";
+import { privateUploadRoot, resolveSafePrivatePath } from "../../lib/storage.js";
 import { requireAuth, requireCsrf } from "../access/staff-session.js";
 import { evaluatePrintQuality } from "./shared.js";
 
@@ -21,21 +20,7 @@ const ALLOWED_FORMATS: Record<string, { mime: string; ext: string }> = {
   webp: { mime: "image/webp", ext: "webp" },
 };
 
-function privateUploadRoot(): string {
-  if (process.env.MEMENTO_PRIVATE_UPLOAD_DIR) {
-    return path.resolve(process.env.MEMENTO_PRIVATE_UPLOAD_DIR);
-  }
-  return fileURLToPath(new URL("../../../private-uploads", import.meta.url));
-}
-
-function safeFilePath(storageKey: string): string {
-  const root = privateUploadRoot();
-  const target = path.resolve(root, path.basename(storageKey));
-  if (!target.startsWith(root + path.sep)) {
-    throw new ApiError(400, "INVALID_STORAGE_KEY", "Invalid file reference.");
-  }
-  return target;
-}
+const safeFilePath = resolveSafePrivatePath;
 
 const uuidSchema = z.string().uuid();
 

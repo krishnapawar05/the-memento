@@ -13,7 +13,7 @@ export function AboutPage() {
       {!about ? <FetchFeedback error={result.error} retry={result.retry} /> : <>
         <section className="about-editorial">
           <PhotoIntro label="About THE MEMENTO" title={about.heading} description={about.story} fixture={about.fixture} />
-          <div className="about-editorial-image"><img src="/images/studio-768.webp" width="1536" height="1024" alt="Photographs and a linen album on a studio table" /></div>
+          <div className="about-editorial-image"><img src="/images/portrait-studio-768.webp" srcSet="/images/portrait-studio-480.webp 480w, /images/portrait-studio-768.webp 768w, /images/portrait-studio-1200.webp 1200w" sizes="(max-width:760px) 94vw, 52vw" width="1200" height="800" alt="Illustrative portrait studio with a camera, backdrop and softbox" /></div>
         </section>
         <div className="about-grid photo-section">
           <section className="photo-panel" aria-labelledby="about-studio">

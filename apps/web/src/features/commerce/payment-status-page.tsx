@@ -5,20 +5,27 @@ import { ErrorState, LoadingState, Notification } from "@/components/shared/feed
 import { Breadcrumbs, Card } from "@/components/shared/presentation";
 import { Button } from "@/components/ui/button";
 import { apiRequest, ClientApiError } from "@/features/auth/api";
+import { useAuth } from "@/features/auth/auth-context";
 import { formatMoney } from "@/features/shop/api";
 import { formatStatusLabel, type PaymentIntentDto } from "./api";
 
 export function PaymentStatusPage() {
   const { reference = "" } = useParams();
+  const { csrfToken } = useAuth();
   const [intent, setIntent] = useState<PaymentIntentDto | null>(null);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
 
-  useEffect(() => {
-    document.title = "Payment status | THE MEMENTO";
+  function loadStatus() {
     apiRequest<PaymentIntentDto>(`/payment-intents/${encodeURIComponent(reference)}`)
       .then(setIntent)
       .catch((err) => setError(err instanceof ClientApiError ? err.message : "Could not load payment status."));
+  }
+
+  useEffect(() => {
+    document.title = "Payment status | THE MEMENTO";
+    loadStatus();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [reference]);
 
   async function retryAttempt() {
@@ -27,8 +34,10 @@ export function PaymentStatusPage() {
     try {
       const res = await apiRequest<{ provider: string; message?: string }>(`/payment-intents/${encodeURIComponent(reference)}/attempts`, {
         method: "POST",
+        csrfToken,
       });
       setNotice(res.message ?? "Payment attempt initiated.");
+      loadStatus();
     } catch (err) {
       setError(err instanceof ClientApiError ? err.message : "Could not restart payment.");
     }
@@ -77,6 +86,9 @@ export function PaymentStatusPage() {
 
           <div className="photo-actions">
             <Button asChild><Link to={`/account/orders/${intent.order.id}`}>View order & receipt</Link></Button>
+            {intent.status !== "PAID" && (
+              <Button type="button" variant="outline" onClick={loadStatus}>Refresh status</Button>
+            )}
             {intent.status === "FAILED" && intent.razorpayConfigured && (
               <Button type="button" variant="outline" onClick={retryAttempt}>Retry payment</Button>
             )}

@@ -141,6 +141,10 @@ rewardsManagement.patch("/rewards/videos/:id", async (request, response) => {
   const data = z
     .object({
       title: z.string().trim().min(3).max(120).optional(),
+      description: z.string().trim().min(5).max(500).optional(),
+      videoUrl: z.string().trim().min(1).max(300).optional(),
+      durationSeconds: z.number().int().min(5).max(600).optional(),
+      minWatchRatioBps: z.number().int().min(5000).max(10_000).optional(),
       rewardCoins: z.number().int().min(1).max(5000).optional(),
       dailyCapPerUser: z.number().int().min(1).max(10).optional(),
       active: z.boolean().optional(),
@@ -174,6 +178,183 @@ rewardsManagement.patch("/rewards/videos/:id", async (request, response) => {
   });
 
   response.json(updated);
+});
+
+function csvCell(value: unknown) {
+  const text = String(value ?? "");
+  const safe = /^[=+\-@\t\r]/.test(text) ? `'${text}` : text;
+  return `"${safe.replace(/"/g, '""')}"`;
+}
+
+rewardsManagement.get("/rewards/wallets", async (request, response) => {
+  await requirePermission(request, "rewards.manage");
+  const query = z
+    .object({
+      search: z.string().trim().max(120).optional(),
+      page: z.coerce.number().int().min(1).default(1),
+      limit: z.coerce.number().int().min(1).max(100).default(25),
+    })
+    .parse(request.query);
+
+  const where: Prisma.CoinWalletWhereInput = query.search
+    ? {
+        user: {
+          OR: [
+            { email: { contains: query.search, mode: "insensitive" } },
+            { displayName: { contains: query.search, mode: "insensitive" } },
+          ],
+        },
+      }
+    : {};
+
+  const [items, total, config] = await Promise.all([
+    db.coinWallet.findMany({
+      where,
+      orderBy: { balance: "desc" },
+      skip: (query.page - 1) * query.limit,
+      take: query.limit,
+      include: {
+        user: { select: { id: true, displayName: true, email: true } },
+      },
+    }),
+    db.coinWallet.count({ where }),
+    db.$transaction((tx) => getRewardConfig(tx)),
+  ]);
+
+  response.json({
+    items: items.map((w) => ({
+      ...w,
+      estimatedValueMinor: w.balance * config.coinValueMinor,
+    })),
+    pagination: {
+      page: query.page,
+      limit: query.limit,
+      total,
+      pages: Math.max(1, Math.ceil(total / query.limit)),
+    },
+  });
+});
+
+rewardsManagement.get("/rewards/report", async (request, response) => {
+  await requirePermission(request, "rewards.manage");
+  const query = z
+    .object({
+      from: z.string().datetime().optional(),
+      to: z.string().datetime().optional(),
+      type: z
+        .enum([
+          "EARN_PURCHASE",
+          "EARN_VIDEO",
+          "EARN_GAME",
+          "EARN_REVIEW",
+          "EARN_CAMPAIGN",
+          "EARN_REFERRAL",
+          "ADMIN_CREDIT",
+          "ADMIN_DEBIT",
+          "RESERVE_ORDER",
+          "REDEEM_ORDER",
+          "REVERSE_ORDER",
+          "EXPIRE",
+        ])
+        .optional(),
+      direction: z.enum(["CREDIT", "DEBIT"]).optional(),
+      page: z.coerce.number().int().min(1).default(1),
+      limit: z.coerce.number().int().min(1).max(100).default(25),
+      format: z.enum(["json", "csv"]).default("json"),
+    })
+    .parse(request.query);
+
+  const createdAtFilter: Prisma.DateTimeFilter = {};
+  if (query.from) createdAtFilter.gte = new Date(query.from);
+  if (query.to) createdAtFilter.lte = new Date(query.to);
+
+  const where: Prisma.CoinTransactionWhereInput = {
+    ...(query.type ? { type: query.type } : {}),
+    ...(query.direction ? { direction: query.direction } : {}),
+    ...(Object.keys(createdAtFilter).length > 0 ? { createdAt: createdAtFilter } : {}),
+  };
+
+  if (query.format === "csv") {
+    const rows = await db.coinTransaction.findMany({
+      where,
+      orderBy: { createdAt: "desc" },
+      take: 2000,
+      include: { user: { select: { email: true, displayName: true } } },
+    });
+    const header = ["Timestamp", "Customer", "Email", "Type", "Direction", "Amount", "BalanceAfter", "Source", "Reason", "OrderId"];
+    const csvLines = [
+      header.map(csvCell).join(","),
+      ...rows.map((r) =>
+        [
+          r.createdAt.toISOString(),
+          r.user.displayName,
+          r.user.email,
+          r.type,
+          r.direction,
+          r.amount,
+          r.balanceAfter,
+          r.source,
+          r.reason ?? "",
+          r.orderId ?? "",
+        ]
+          .map(csvCell)
+          .join(","),
+      ),
+    ];
+    response.set("Content-Type", "text/csv; charset=utf-8");
+    response.set("Content-Disposition", 'attachment; filename="memento-coin-transactions.csv"');
+    response.send(csvLines.join("\n"));
+    return;
+  }
+
+  const [config, walletAgg, byType, transactions, total] = await Promise.all([
+    db.$transaction((tx) => getRewardConfig(tx)),
+    db.coinWallet.aggregate({
+      _sum: { balance: true, totalEarned: true, totalRedeemed: true, totalExpired: true },
+      _count: { id: true },
+    }),
+    db.coinTransaction.groupBy({
+      by: ["type", "direction"],
+      where,
+      _sum: { amount: true },
+      _count: { id: true },
+    }),
+    db.coinTransaction.findMany({
+      where,
+      orderBy: { createdAt: "desc" },
+      skip: (query.page - 1) * query.limit,
+      take: query.limit,
+      include: { user: { select: { id: true, displayName: true, email: true } } },
+    }),
+    db.coinTransaction.count({ where }),
+  ]);
+
+  const outstandingCoins = walletAgg._sum.balance ?? 0;
+  response.json({
+    summary: {
+      walletCount: walletAgg._count.id,
+      outstandingCoins,
+      outstandingLiabilityMinor: outstandingCoins * config.coinValueMinor,
+      totalEarned: walletAgg._sum.totalEarned ?? 0,
+      totalRedeemed: walletAgg._sum.totalRedeemed ?? 0,
+      totalExpired: walletAgg._sum.totalExpired ?? 0,
+      coinValueMinor: config.coinValueMinor,
+      isFixtureDefault: config.isFixtureDefault,
+    },
+    breakdown: byType.map((row) => ({
+      type: row.type,
+      direction: row.direction,
+      count: row._count.id,
+      totalCoins: row._sum.amount ?? 0,
+    })),
+    transactions,
+    pagination: {
+      page: query.page,
+      limit: query.limit,
+      total,
+      pages: Math.max(1, Math.ceil(total / query.limit)),
+    },
+  });
 });
 
 rewardsManagement.get("/rewards/wallets/:userId", async (request, response) => {

@@ -28,6 +28,40 @@ export const DELIVERY_OPTIONS: readonly DeliveryOption[] = [
 
 export const TAX_RATE_BPS = Number(process.env.MEMENTO_TAX_RATE_BPS ?? 1200); // 12% GST dev default
 
+// Configurable ₹10–₹15 Cash on Delivery surcharge pending B2World final location/distance mapping (D06).
+function clampCodMinor(raw: string | undefined, fallback: number): number {
+  const value = Number(raw);
+  if (!Number.isFinite(value)) return fallback;
+  return Math.min(1500, Math.max(1000, Math.round(value)));
+}
+
+export const COD_SURCHARGE_BASE_MINOR = clampCodMinor(process.env.MEMENTO_COD_SURCHARGE_BASE_MINOR, 1000); // ₹10
+export const COD_SURCHARGE_REMOTE_MINOR = clampCodMinor(process.env.MEMENTO_COD_SURCHARGE_REMOTE_MINOR, 1500); // ₹15
+const COD_LOCAL_PINCODE_PREFIXES = (process.env.MEMENTO_COD_LOCAL_PINCODE_PREFIXES ?? "")
+  .split(",")
+  .map((item) => item.trim())
+  .filter(Boolean);
+
+export function computeCodSurchargeMinor(
+  paymentMethod: string | null | undefined,
+  postalCode?: string | null,
+): { codSurchargeMinor: number; codSurchargeReason: string | null } {
+  if (paymentMethod !== "COD") {
+    return { codSurchargeMinor: 0, codSurchargeReason: null };
+  }
+  const normalizedPin = (postalCode ?? "").trim();
+  if (COD_LOCAL_PINCODE_PREFIXES.length > 0 && normalizedPin) {
+    const isLocal = COD_LOCAL_PINCODE_PREFIXES.some((prefix) => normalizedPin.startsWith(prefix));
+    return isLocal
+      ? { codSurchargeMinor: COD_SURCHARGE_BASE_MINOR, codSurchargeReason: "Local zone COD handling fee (configurable default)" }
+      : { codSurchargeMinor: COD_SURCHARGE_REMOTE_MINOR, codSurchargeReason: "Extended zone COD handling fee (configurable default)" };
+  }
+  return {
+    codSurchargeMinor: COD_SURCHARGE_BASE_MINOR,
+    codSurchargeReason: "Cash on Delivery handling fee (₹10–₹15 configurable default)",
+  };
+}
+
 export function computeShippingMinor(optionId: string, afterDiscountMinor: number): { option: DeliveryOption; shippingMinor: number } {
   const option = DELIVERY_OPTIONS.find((item) => item.id === optionId) ?? DELIVERY_OPTIONS[0]!;
   const isFree = option.freeOverMinor !== null && afterDiscountMinor >= option.freeOverMinor;

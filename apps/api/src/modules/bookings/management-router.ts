@@ -7,6 +7,7 @@ import { ApiError, found } from "../../http/errors.js";
 import { requireCsrf, requirePermission } from "../access/staff-session.js";
 import { recordActivity } from "../audit/activity.js";
 import { clientIp, emailSchema } from "../auth/security.js";
+import { enqueueNotification } from "../notifications/service.js";
 import {
   DEFAULT_SLOTS,
   advancePercent,
@@ -91,7 +92,35 @@ bookingsManagement.post("/booking-availability", async (request, response) => {
 
 bookingsManagement.get("/bookings", async (request, response) => {
   await requirePermission(request, "booking.manage");
+  const query = z
+    .object({
+      search: z.string().trim().max(120).optional(),
+      status: z.enum(["PENDING_HOLD", "PENDING_APPROVAL", "CONFIRMED", "COMPLETED", "CANCELLED", "REJECTED"]).optional(),
+      paymentStatus: z.enum(["PENDING", "PAID", "FAILED", "REFUNDED", "PARTIALLY_REFUNDED"]).optional(),
+      serviceSlug: z.string().trim().max(90).optional(),
+      from: dateSchema.optional(),
+      to: dateSchema.optional(),
+    })
+    .parse(request.query);
+
   const items = await db.booking.findMany({
+    where: {
+      ...(query.status ? { bookingStatus: query.status } : {}),
+      ...(query.paymentStatus ? { paymentStatus: query.paymentStatus } : {}),
+      ...(query.serviceSlug ? { service: { slug: query.serviceSlug } } : {}),
+      ...(query.from || query.to
+        ? { slotDate: { ...(query.from ? { gte: query.from } : {}), ...(query.to ? { lte: query.to } : {}) } }
+        : {}),
+      ...(query.search
+        ? {
+            OR: [
+              { bookingNumber: { contains: query.search, mode: "insensitive" } },
+              { customerName: { contains: query.search, mode: "insensitive" } },
+              { customerEmail: { contains: query.search, mode: "insensitive" } },
+            ],
+          }
+        : {}),
+    },
     orderBy: [{ slotDate: "asc" }, { startTime: "asc" }],
     take: 100,
     include: {
@@ -206,13 +235,55 @@ bookingsManagement.post("/bookings/:id/approve", async (request, response) => {
   const bookingId = uuidSchema.parse(request.params.id);
   const { reason } = z.object({ reason: reasonSchema }).strict().parse(request.body);
 
-  const updated = await db.$transaction(async (tx) => {
-    const before = found(await tx.booking.findUnique({ where: { id: bookingId } }), "Booking not found.");
-    await tx.bookingAllocation.updateMany({ where: { bookingId }, data: { status: "CONFIRMED", expiresAt: null } });
-    const next = await tx.booking.update({ where: { id: bookingId }, data: { bookingStatus: "CONFIRMED", holdExpiresAt: null } });
-    await recordActivity(tx, { actorId: actor.actorId, actorName: actor.actorName, sessionId: actor.sessionId, ipAddress: clientIp(request), action: "approve", module: "bookings", entityId: bookingId, approvalStatus: "approved", reason, requestId: randomUUID() }, { bookingStatus: before.bookingStatus }, { bookingStatus: next.bookingStatus });
-    return next;
-  });
+  const updated = await db.$transaction(
+    async (tx) => {
+      const before = found(await tx.booking.findUnique({ where: { id: bookingId } }), "Booking not found.");
+      if (!["PENDING_APPROVAL", "PENDING_HOLD"].includes(before.bookingStatus)) {
+        throw new ApiError(409, "INVALID_TRANSITION", `Cannot approve a booking in status ${before.bookingStatus}.`);
+      }
+      // Revalidate slot availability before confirmation.
+      const blocked = await tx.bookingAvailability.findUnique({
+        where: { resourceId_slotDate_startTime: { resourceId: before.resourceId, slotDate: before.slotDate, startTime: before.startTime } },
+      });
+      if (blocked?.isBlocked) {
+        throw new ApiError(409, "SLOT_BLOCKED", blocked.reason ?? "This slot is currently blocked.");
+      }
+      const conflict = await tx.bookingAllocation.findFirst({
+        where: {
+          resourceId: before.resourceId,
+          slotDate: before.slotDate,
+          startTime: before.startTime,
+          status: "CONFIRMED",
+          bookingId: { not: bookingId },
+        },
+      });
+      if (conflict) {
+        throw new ApiError(409, "SLOT_UNAVAILABLE", "Another confirmed booking already holds this slot.");
+      }
+
+      await tx.bookingAllocation.updateMany({ where: { bookingId }, data: { status: "CONFIRMED", expiresAt: null } });
+      const next = await tx.booking.update({ where: { id: bookingId }, data: { bookingStatus: "CONFIRMED", holdExpiresAt: null } });
+      await enqueueNotification(tx, {
+        userId: before.userId,
+        recipient: before.customerEmail,
+        template: "booking_approved",
+        channel: "IN_APP",
+        vars: { bookingNumber: before.bookingNumber, date: before.slotDate, slot: `${before.startTime}–${before.endTime}` },
+        idempotencyKey: `booking-approved:${bookingId}:IN_APP`,
+      });
+      await enqueueNotification(tx, {
+        userId: before.userId,
+        recipient: before.customerEmail,
+        template: "booking_approved",
+        channel: "EMAIL",
+        vars: { bookingNumber: before.bookingNumber, date: before.slotDate, slot: `${before.startTime}–${before.endTime}` },
+        idempotencyKey: `booking-approved:${bookingId}:EMAIL`,
+      });
+      await recordActivity(tx, { actorId: actor.actorId, actorName: actor.actorName, sessionId: actor.sessionId, ipAddress: clientIp(request), action: "approve", module: "bookings", entityId: bookingId, approvalStatus: "approved", reason, requestId: randomUUID() }, { bookingStatus: before.bookingStatus }, { bookingStatus: next.bookingStatus });
+      return next;
+    },
+    { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
+  );
 
   response.json(updated);
 });
@@ -225,9 +296,63 @@ bookingsManagement.post("/bookings/:id/reject", async (request, response) => {
 
   const updated = await db.$transaction(async (tx) => {
     const before = found(await tx.booking.findUnique({ where: { id: bookingId } }), "Booking not found.");
+    if (!["PENDING_APPROVAL", "PENDING_HOLD"].includes(before.bookingStatus)) {
+      throw new ApiError(409, "INVALID_TRANSITION", `Cannot reject a booking in status ${before.bookingStatus}.`);
+    }
     await tx.bookingAllocation.updateMany({ where: { bookingId }, data: { status: "RELEASED" } });
     const next = await tx.booking.update({ where: { id: bookingId }, data: { bookingStatus: "REJECTED" } });
+    await enqueueNotification(tx, {
+      userId: before.userId,
+      recipient: before.customerEmail,
+      template: "booking_rejected",
+      channel: "IN_APP",
+      vars: { bookingNumber: before.bookingNumber, reason },
+      idempotencyKey: `booking-rejected:${bookingId}:IN_APP`,
+    });
+    await enqueueNotification(tx, {
+      userId: before.userId,
+      recipient: before.customerEmail,
+      template: "booking_rejected",
+      channel: "EMAIL",
+      vars: { bookingNumber: before.bookingNumber, reason },
+      idempotencyKey: `booking-rejected:${bookingId}:EMAIL`,
+    });
     await recordActivity(tx, { actorId: actor.actorId, actorName: actor.actorName, sessionId: actor.sessionId, ipAddress: clientIp(request), action: "reject", module: "bookings", entityId: bookingId, approvalStatus: "rejected", reason, requestId: randomUUID() }, { bookingStatus: before.bookingStatus }, { bookingStatus: next.bookingStatus });
+    return next;
+  });
+
+  response.json(updated);
+});
+
+bookingsManagement.post("/bookings/:id/status", async (request, response) => {
+  const actor = await requirePermission(request, "booking.approve");
+  requireCsrf(request, actor, process.env.NODE_ENV === "production");
+  const bookingId = uuidSchema.parse(request.params.id);
+  const { status: targetStatus, reason } = z
+    .object({ status: z.enum(["COMPLETED", "CANCELLED"]), reason: reasonSchema })
+    .strict()
+    .parse(request.body);
+
+  const allowedFrom: Record<"COMPLETED" | "CANCELLED", string[]> = {
+    COMPLETED: ["CONFIRMED"],
+    CANCELLED: ["PENDING_HOLD", "PENDING_APPROVAL", "CONFIRMED"],
+  };
+
+  const updated = await db.$transaction(async (tx) => {
+    const before = found(await tx.booking.findUnique({ where: { id: bookingId } }), "Booking not found.");
+    if (!allowedFrom[targetStatus].includes(before.bookingStatus)) {
+      throw new ApiError(409, "INVALID_TRANSITION", `Cannot transition booking from ${before.bookingStatus} to ${targetStatus}.`);
+    }
+    if (targetStatus === "CANCELLED") {
+      await tx.bookingAllocation.updateMany({ where: { bookingId }, data: { status: "RELEASED" } });
+    }
+    const next = await tx.booking.update({ where: { id: bookingId }, data: { bookingStatus: targetStatus } });
+    await recordActivity(
+      tx,
+      { actorId: actor.actorId, actorName: actor.actorName, sessionId: actor.sessionId, ipAddress: clientIp(request), action: `status_${targetStatus.toLowerCase()}`, module: "bookings", entityId: bookingId, approvalStatus: "approved", reason, requestId: randomUUID() },
+      { bookingStatus: before.bookingStatus },
+      { bookingStatus: next.bookingStatus },
+    );
     return next;
   });
 

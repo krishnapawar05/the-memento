@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useMemo, useState, type ChangeEvent, type FormEvent } from "react";
-import { Download, RotateCw, ShoppingBag, Sparkles, Upload } from "lucide-react";
+import { useCallback, useEffect, useMemo, useState, type ChangeEvent, type DragEvent, type FormEvent } from "react";
+import { Download, RotateCw, ShoppingBag, Sparkles, Trash2, Upload, ZoomIn } from "lucide-react";
 import { Link } from "react-router-dom";
 import { EmptyState, LoadingState, Notification } from "@/components/shared/feedback";
 import { Breadcrumbs, Card } from "@/components/shared/presentation";
@@ -9,9 +9,12 @@ import { apiRequest, ClientApiError } from "@/features/auth/api";
 import { useAuth } from "@/features/auth/auth-context";
 import { formatMoney, type ProductDetailDto, type UploadResponse } from "@/features/shop/api";
 
+type BgPreset = { id: string; label: string; hex: string };
+
 type StudioConfig = {
   productTypes: Array<{ key: string; label: string; productSlug: string; reqWidthPx: number; reqHeightPx: number }>;
   examplePrompts: string[];
+  backgroundPresets: BgPreset[];
   enabledOps: string[];
   styles: string[];
   templates: Array<{ id: string; label: string; description: string; style: string }>;
@@ -53,13 +56,16 @@ type StudioHistory = {
 };
 
 const OPERATIONS = [
-  { id: "enhance", label: "Photo enhancement (active)" },
-  { id: "crop_resize", label: "Crop & resize (active)" },
-  { id: "text_to_image", label: "Text-to-image generation" },
-  { id: "image_to_image", label: "Image-to-image generation" },
-  { id: "background_removal", label: "Background removal" },
-  { id: "background_replacement", label: "Background replacement" },
+  { id: "enhance", label: "Photo enhancement (local sharp)" },
+  { id: "crop_resize", label: "Crop & resize (local sharp)" },
+  { id: "collage", label: "Multi-photo collage (2–4 photos)" },
+  { id: "background_removal", label: "Background removal (transparent PNG)" },
+  { id: "background_replacement", label: "Background replacement (solid/preset)" },
+  { id: "text_to_image", label: "Text-to-image generation (AI)" },
+  { id: "image_to_image", label: "Image-to-image generation (AI)" },
 ] as const;
+
+const ASPECT_RATIOS = ["original", "1:1", "4:5", "3:2", "16:9"] as const;
 
 export function StudioPage() {
   const { user, csrfToken } = useAuth();
@@ -70,23 +76,30 @@ export function StudioPage() {
   const [productType, setProductType] = useState("photo-frame");
   const [operation, setOperation] = useState<string>("enhance");
   const [prompt, setPrompt] = useState("");
-  const [style, setStyle] = useState("Editorial warm film");
-  const [templateId, setTemplateId] = useState<string>("golden-mat");
-  const [upload, setUpload] = useState<UploadResponse | null>(null);
+  const [style, setStyle] = useState("Premium");
+  const [templateId, setTemplateId] = useState<string>("wedding-frame");
+  const [uploads, setUploads] = useState<UploadResponse[]>([]);
   const [consent, setConsent] = useState(false);
 
   const [brightness, setBrightness] = useState(1.05);
   const [contrast, setContrast] = useState(1.05);
   const [saturation, setSaturation] = useState(1.05);
   const [rotation, setRotation] = useState<0 | 90 | 180 | 270>(0);
+  const [denoise, setDenoise] = useState(false);
+  const [zoom, setZoom] = useState(1);
+  const [aspectRatio, setAspectRatio] = useState<(typeof ASPECT_RATIOS)[number]>("original");
+  const [bgColour, setBgColour] = useState("#F4EFE8");
   const [customText, setCustomText] = useState("");
 
   const [variantId, setVariantId] = useState("");
   const [quantity, setQuantity] = useState(1);
 
   const [activeDesign, setActiveDesign] = useState<StudioDesign | null>(null);
+  const [compareOriginal, setCompareOriginal] = useState(false);
+  const [zoomedPreview, setZoomedPreview] = useState(false);
   const [busy, setBusy] = useState(false);
   const [uploading, setUploading] = useState(false);
+  const [dragging, setDragging] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
 
@@ -96,6 +109,7 @@ export function StudioPage() {
       .then((res) => {
         setConfig(res);
         if (res.styles[0]) setStyle(res.styles[0]);
+        if (res.templates[0]) setTemplateId(res.templates[0].id);
       })
       .catch(() => setError("Could not load studio configuration."));
   }, []);
@@ -106,7 +120,7 @@ export function StudioPage() {
       const res = await apiRequest<StudioHistory>("/studio/history");
       setHistory(res);
     } catch {
-      // Silent
+      // Silent background load
     }
   }, [user]);
 
@@ -129,29 +143,53 @@ export function StudioPage() {
       .catch(() => setProductDetail(null));
   }, [selectedProductMeta]);
 
-  async function onUpload(event: ChangeEvent<HTMLInputElement>) {
-    const file = event.target.files?.[0];
-    if (!file || !user) return;
+  async function ingestFiles(fileList: FileList | null) {
+    if (!fileList || fileList.length === 0 || !user) return;
     setError("");
     setNotice("");
     setUploading(true);
-    const reader = new FileReader();
-    reader.onload = async () => {
-      try {
+    try {
+      const selected = Array.from(fileList).slice(0, 4);
+      const uploaded: UploadResponse[] = [];
+      for (const file of selected) {
+        if (!["image/jpeg", "image/png", "image/webp"].includes(file.type)) {
+          throw new Error(`${file.name}: use JPEG, PNG or WebP.`);
+        }
+        if (file.size > 8 * 1024 * 1024) {
+          throw new Error(`${file.name}: exceeds the 8 MB limit.`);
+        }
+        const dataBase64 = await new Promise<string>((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onload = () => resolve(String(reader.result ?? ""));
+          reader.onerror = () => reject(new Error(`Could not read ${file.name}.`));
+          reader.readAsDataURL(file);
+        });
         const res = await apiRequest<UploadResponse>("/uploads", {
           method: "POST",
           csrfToken,
-          body: { filename: file.name, dataBase64: String(reader.result ?? ""), purpose: "ai_input" },
+          body: { filename: file.name, dataBase64, purpose: "ai_input" },
         });
-        setUpload(res);
-        setNotice(`Uploaded privately (${res.widthPx}×${res.heightPx} px). Confirm consent to process.`);
-      } catch (err) {
-        setError(err instanceof ClientApiError ? err.message : "Upload failed.");
-      } finally {
-        setUploading(false);
+        uploaded.push(res);
       }
-    };
-    reader.readAsDataURL(file);
+      setUploads((prev) => [...prev, ...uploaded].slice(-4));
+      setNotice(`Uploaded ${uploaded.length} photo(s) privately. Confirm consent to process.`);
+    } catch (err) {
+      setError(err instanceof ClientApiError ? err.message : err instanceof Error ? err.message : "Upload failed.");
+    } finally {
+      setUploading(false);
+    }
+  }
+
+  function onUpload(event: ChangeEvent<HTMLInputElement>) {
+    void ingestFiles(event.target.files);
+    event.target.value = "";
+  }
+
+  function onDrop(event: DragEvent<HTMLDivElement>) {
+    event.preventDefault();
+    setDragging(false);
+    if (!user || uploading) return;
+    void ingestFiles(event.dataTransfer.files);
   }
 
   async function runGeneration(event: FormEvent) {
@@ -178,10 +216,23 @@ export function StudioPage() {
           prompt,
           style,
           templateId,
-          inputUploadId: upload?.id ?? null,
+          inputUploadId: uploads[0]?.id ?? null,
+          inputUploadIds: operation === "collage" ? uploads.map((u) => u.id) : undefined,
           consentAccepted: consent,
           variantId: variantId || null,
-          edit: { brightness, contrast, saturation, rotation, customText, fontFamily: "Playfair Display", textColour: "#171717" },
+          edit: {
+            brightness,
+            contrast,
+            saturation,
+            rotation,
+            denoise,
+            zoom,
+            aspectRatio,
+            bgColour,
+            customText,
+            fontFamily: "Playfair Display",
+            textColour: "#171717",
+          },
         }),
       });
       const payload = await response.json();
@@ -189,6 +240,7 @@ export function StudioPage() {
         throw new ClientApiError(response.status, payload?.error?.code ?? "STUDIO_ERROR", payload?.error?.message ?? "Generation failed.");
       }
       setActiveDesign(payload.design);
+      setCompareOriginal(false);
       setNotice(`Design processed (${payload.design.widthPx}×${payload.design.heightPx} px). Print check: ${payload.design.printCheckStatus}.`);
       await loadHistory();
     } catch (err) {
@@ -196,6 +248,34 @@ export function StudioPage() {
       await loadHistory();
     } finally {
       setBusy(false);
+    }
+  }
+
+  async function revalidatePrintCheck() {
+    if (!activeDesign || !user) return;
+    setError("");
+    try {
+      const updated = await apiRequest<StudioDesign>(`/studio/designs/${activeDesign.id}/validate`, {
+        method: "POST",
+        csrfToken,
+        body: { variantId: variantId || null },
+      });
+      setActiveDesign(updated);
+      setNotice(`Print check updated: ${updated.printCheckStatus}.`);
+    } catch (err) {
+      setError(err instanceof ClientApiError ? err.message : "Could not validate print quality.");
+    }
+  }
+
+  async function archiveDesign(designId: string) {
+    if (!user) return;
+    try {
+      await apiRequest(`/studio/designs/${designId}`, { method: "DELETE", csrfToken });
+      if (activeDesign?.id === designId) setActiveDesign(null);
+      await loadHistory();
+      setNotice("Saved design archived.");
+    } catch (err) {
+      setError(err instanceof ClientApiError ? err.message : "Could not remove design.");
     }
   }
 
@@ -214,7 +294,8 @@ export function StudioPage() {
     }
   }
 
-  const previewUrl = activeDesign?.previewUrl ?? upload?.previewUrl ?? null;
+  const originalUrl = uploads[0]?.previewUrl ?? null;
+  const previewUrl = compareOriginal && originalUrl ? originalUrl : activeDesign?.previewUrl ?? originalUrl;
 
   return (
     <div className="shell studio-page">
@@ -223,13 +304,13 @@ export function StudioPage() {
         <p className="eyebrow">AI Product Studio</p>
         <h1>Design a keepsake only you could make.</h1>
         <p className="photo-description">
-          Combine your photograph, creative prompts, presets and product templates — validated privately for print quality before purchase.
+          Combine your photographs, creative prompts, presets and product templates — validated privately for print quality before purchase.
         </p>
       </header>
 
       {config && !config.liveAiConfigured && (
         <Notification>
-          Live external AI generation awaits provider credentials (OPENAI_API_KEY). Local photo enhancement, crop, resize, rotation, presets and print-quality checks are active right now.
+          Live external AI generation awaits provider credentials (OPENAI_API_KEY). Local photo enhancement, crop, aspect ratio, zoom, denoise, rotation, multi-photo collage, solid-backdrop removal/replacement, presets and print-quality checks are active right now.
         </Notification>
       )}
       {!user && (
@@ -257,30 +338,80 @@ export function StudioPage() {
             <FormField id="studio-op" label="Operation">
               <select id="studio-op" className="ui-select" value={operation} onChange={(e) => setOperation(e.target.value)}>
                 {OPERATIONS.map((op) => {
-                  const avail = config.capabilities[op.id]?.available;
+                  const cap = config.capabilities[op.id];
+                  const suffix = !cap?.available ? " (API key pending)" : "";
                   return (
                     <option key={op.id} value={op.id}>
-                      {op.label}{!avail ? " (API key pending)" : ""}
+                      {op.label}{suffix}
                     </option>
                   );
                 })}
               </select>
             </FormField>
 
-            <FormField id="studio-upload" label="Photograph upload" hint="JPEG, PNG or WebP (max 8 MB). Private storage.">
-              <input id="studio-upload" type="file" accept="image/jpeg,image/png,image/webp" disabled={!user || uploading} onChange={onUpload} className="ui-file" />
-            </FormField>
+            <div
+              onDragOver={(e) => { e.preventDefault(); setDragging(true); }}
+              onDragLeave={() => setDragging(false)}
+              onDrop={onDrop}
+              style={{
+                border: `1px dashed ${dragging ? "#171717" : "#B69A78"}`,
+                background: dragging ? "#E8DED2" : "#F4EFE8",
+                padding: "10px",
+                borderRadius: "4px",
+              }}
+            >
+              <FormField id="studio-upload" label="Photograph upload (up to 4 for collage)" hint="Drag & drop or choose JPEG, PNG or WebP (max 8 MB). Private storage.">
+                <input
+                  id="studio-upload"
+                  type="file"
+                  accept="image/jpeg,image/png,image/webp"
+                  multiple
+                  disabled={!user || uploading}
+                  onChange={onUpload}
+                  className="ui-file"
+                />
+              </FormField>
+              {uploads.length > 0 && (
+                <div style={{ display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gap: "8px", marginTop: "8px" }}>
+                  {uploads.map((u, idx) => (
+                    <div key={u.id} style={{ position: "relative", border: "1px solid #E8DED2", background: "#fff", padding: "4px" }}>
+                      <img src={u.previewUrl} alt={`Uploaded photo ${idx + 1}`} style={{ width: "100%", height: "68px", objectFit: "cover", display: "block" }} />
+                      <span className="account-muted" style={{ fontSize: "11px" }}>{u.widthPx}×{u.heightPx}</span>
+                      <button
+                        type="button"
+                        aria-label={`Remove upload ${idx + 1}`}
+                        onClick={() => setUploads((prev) => prev.filter((item) => item.id !== u.id))}
+                        style={{ position: "absolute", top: "4px", right: "4px", background: "#171717", color: "#fff", borderRadius: "50%", width: "22px", height: "22px", display: "grid", placeItems: "center" }}
+                      >
+                        ×
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
 
-            {upload && (
+            {uploads.length > 0 && (
               <label className="checkbox-row">
                 <input type="checkbox" checked={consent} onChange={(e) => setConsent(e.target.checked)} />
-                <span>I confirm I have rights to use and process this photograph.</span>
+                <span>I confirm I have rights to use and process these photographs.</span>
               </label>
             )}
 
-            <FormField id="studio-prompt" label="Prompt">
-              <textarea id="studio-prompt" className="ui-select" rows={3} value={prompt} onChange={(e) => setPrompt(e.target.value)} placeholder="Describe the mood, border or layout you want…" />
+            <FormField id="studio-prompt" label={`Prompt (${prompt.length}/500)`}>
+              <textarea
+                id="studio-prompt"
+                className="ui-select"
+                rows={3}
+                maxLength={500}
+                value={prompt}
+                onChange={(e) => setPrompt(e.target.value)}
+                placeholder="Describe the mood, border or layout you want…"
+              />
             </FormField>
+            {prompt && (
+              <Button type="button" variant="outline" onClick={() => setPrompt("")}>Clear prompt</Button>
+            )}
 
             <div className="prompt-chips" role="group" aria-label="Example prompts">
               {config.examplePrompts.map((ex) => (
@@ -319,15 +450,25 @@ export function StudioPage() {
           </form>
 
           <section className="studio-stage-col" aria-label="Design preview canvas">
-            <div className="mockup-frame">
-              <div className="mockup-print-area">
+            <div className={`mockup-frame mockup-${productType}`}>
+              <div
+                className="mockup-print-area"
+                style={{
+                  background: operation === "background_removal"
+                    ? "repeating-conic-gradient(#E8DED2 0% 25%, #FFFFFF 0% 50%) 50% / 16px 16px"
+                    : operation === "background_replacement"
+                      ? bgColour
+                      : undefined,
+                }}
+              >
                 {previewUrl ? (
                   <img
                     src={previewUrl}
-                    alt="Private design preview"
+                    alt={compareOriginal ? "Original uploaded photograph" : "Private design preview"}
                     style={{
-                      transform: activeDesign ? undefined : `rotate(${rotation}deg)`,
-                      filter: activeDesign ? undefined : `brightness(${brightness}) contrast(${contrast}) saturate(${saturation})`,
+                      transform: `${activeDesign && !compareOriginal ? "" : `rotate(${rotation}deg) `}scale(${zoomedPreview ? 1.5 : 1})`,
+                      filter: activeDesign && !compareOriginal ? undefined : `brightness(${brightness}) contrast(${contrast}) saturate(${saturation})`,
+                      transition: "transform 0.2s ease",
                     }}
                   />
                 ) : (
@@ -341,18 +482,64 @@ export function StudioPage() {
               </div>
             </div>
 
+            {previewUrl && (
+              <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
+                {activeDesign && originalUrl && (
+                  <Button type="button" variant="outline" onClick={() => setCompareOriginal((v) => !v)}>
+                    {compareOriginal ? "Show generated design" : "Compare original"}
+                  </Button>
+                )}
+                <Button type="button" variant="outline" onClick={() => setZoomedPreview((z) => !z)}>
+                  <ZoomIn size={15} aria-hidden="true" /> {zoomedPreview ? "Reset zoom" : "Zoom 150%"}
+                </Button>
+              </div>
+            )}
+
             {activeDesign && (
               <div className={`print-check-box print-check-${activeDesign.printCheckStatus.toLowerCase()}`} role="status">
                 <strong>Print check: {activeDesign.printCheckStatus} (preview only — not automatically print-ready)</strong>
                 <p>{activeDesign.printCheckNotes}</p>
+                <Button type="button" variant="outline" onClick={revalidatePrintCheck}>Revalidate for selected size</Button>
               </div>
             )}
 
             <Card className="account-panel">
-              <h2>Image editing adjustments</h2>
+              <h2>Image editing & background tools</h2>
+              <FormField id="st-aspect" label="Crop aspect ratio">
+                <select id="st-aspect" className="ui-select" value={aspectRatio} onChange={(e) => setAspectRatio(e.target.value as (typeof ASPECT_RATIOS)[number])}>
+                  {ASPECT_RATIOS.map((r) => <option key={r} value={r}>{r === "original" ? "Original ratio" : r}</option>)}
+                </select>
+              </FormField>
+              <FormField id="st-zoom" label={`Crop zoom (${zoom.toFixed(2)}×)`}><input id="st-zoom" type="range" min="1" max="2.5" step="0.1" value={zoom} onChange={(e) => setZoom(Number(e.target.value))} /></FormField>
               <FormField id="st-bright" label={`Brightness (${brightness.toFixed(2)})`}><input id="st-bright" type="range" min="0.7" max="1.4" step="0.05" value={brightness} onChange={(e) => setBrightness(Number(e.target.value))} /></FormField>
               <FormField id="st-contrast" label={`Contrast (${contrast.toFixed(2)})`}><input id="st-contrast" type="range" min="0.8" max="1.35" step="0.05" value={contrast} onChange={(e) => setContrast(Number(e.target.value))} /></FormField>
               <FormField id="st-sat" label={`Saturation (${saturation.toFixed(2)})`}><input id="st-sat" type="range" min="0.6" max="1.4" step="0.05" value={saturation} onChange={(e) => setSaturation(Number(e.target.value))} /></FormField>
+              <label className="checkbox-row">
+                <input type="checkbox" checked={denoise} onChange={(e) => setDenoise(e.target.checked)} />
+                <span>Apply noise reduction (median filter)</span>
+              </label>
+              <FormField id="st-bg" label="Backdrop colour (replace / collage)">
+                <div style={{ display: "flex", gap: "6px", flexWrap: "wrap", alignItems: "center" }}>
+                  {(config.backgroundPresets ?? []).map((p) => (
+                    <button
+                      key={p.id}
+                      type="button"
+                      title={p.label}
+                      aria-label={`Background ${p.label}`}
+                      aria-pressed={bgColour.toLowerCase() === p.hex.toLowerCase()}
+                      onClick={() => setBgColour(p.hex)}
+                      style={{
+                        width: "28px",
+                        height: "28px",
+                        borderRadius: "50%",
+                        background: p.hex,
+                        border: bgColour.toLowerCase() === p.hex.toLowerCase() ? "2px solid #171717" : "1px solid #B69A78",
+                      }}
+                    />
+                  ))}
+                  <input type="color" aria-label="Custom background colour" value={bgColour} onChange={(e) => setBgColour(e.target.value)} />
+                </div>
+              </FormField>
               <FormField id="st-text" label="Overlay caption (optional)"><Input id="st-text" maxLength={120} value={customText} onChange={(e) => setCustomText(e.target.value)} /></FormField>
               <Button type="button" variant="outline" onClick={() => setRotation((r) => (((r + 90) % 360) as 0 | 90 | 180 | 270))}>
                 <RotateCw size={15} aria-hidden="true" /> Rotate 90°
@@ -386,8 +573,8 @@ export function StudioPage() {
               </Button>
               {activeDesign && (
                 <Button asChild variant="outline">
-                  <a href={activeDesign.previewUrl} download={`${activeDesign.productType}.png`}>
-                    <Download size={16} aria-hidden="true" /> Download preview
+                  <a href={`${activeDesign.previewUrl}?download=1`} download={`${activeDesign.productType}.png`}>
+                    <Download size={16} aria-hidden="true" /> Download {activeDesign.printCheckStatus === "PASSED" ? "design" : "preview only"}
                   </a>
                 </Button>
               )}
@@ -409,7 +596,12 @@ export function StudioPage() {
                   <p className="eyebrow">Print check: {d.printCheckStatus}</p>
                   <h3>{d.title}</h3>
                   <p className="account-muted">{d.widthPx}×{d.heightPx} px</p>
-                  <Button type="button" variant="outline" onClick={() => setActiveDesign(d)}>Open in canvas</Button>
+                  <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
+                    <Button type="button" variant="outline" onClick={() => { setActiveDesign(d); setCompareOriginal(false); }}>Open in canvas</Button>
+                    <Button type="button" variant="outline" aria-label={`Archive ${d.title}`} onClick={() => void archiveDesign(d.id)}>
+                      <Trash2 size={14} aria-hidden="true" /> Remove
+                    </Button>
+                  </div>
                 </Card>
               ))}
             </div>

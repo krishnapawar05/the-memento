@@ -36,20 +36,35 @@ export function CheckoutPage() {
     document.title = "Checkout | THE MEMENTO";
   }, []);
 
-  const refreshQuote = useCallback(async (delivery: "standard" | "express", coupon: string | null, coins = 0) => {
-    try {
-      const q = await apiRequest<QuoteDto>("/cart/quote", {
-        method: "POST",
-        csrfToken,
-        body: { deliveryOptionId: delivery, couponCode: coupon, coinsToRedeem: coins },
-      });
-      setQuote(q);
-      if (coupon && q.coupon.message) setNotice(q.coupon.message);
-      else if (coins > 0 && q.coinMessage) setNotice(q.coinMessage);
-    } catch (err) {
-      setError(err instanceof ClientApiError ? err.message : "Could not calculate quote.");
-    }
-  }, [csrfToken]);
+  const refreshQuote = useCallback(
+    async (
+      delivery: "standard" | "express",
+      coupon: string | null,
+      coins = 0,
+      method: "UPI" | "CARD" | "NETBANKING" | "WALLET" | "COD" = paymentMethod,
+      selectedAddressId: string = addressId,
+    ) => {
+      try {
+        const q = await apiRequest<QuoteDto>("/cart/quote", {
+          method: "POST",
+          csrfToken,
+          body: {
+            deliveryOptionId: delivery,
+            couponCode: coupon,
+            coinsToRedeem: coins,
+            paymentMethod: method,
+            ...(selectedAddressId ? { addressId: selectedAddressId } : {}),
+          },
+        });
+        setQuote(q);
+        if (coupon && q.coupon.message) setNotice(q.coupon.message);
+        else if (coins > 0 && q.coinMessage) setNotice(q.coinMessage);
+      } catch (err) {
+        setError(err instanceof ClientApiError ? err.message : "Could not calculate quote.");
+      }
+    },
+    [csrfToken, paymentMethod, addressId],
+  );
 
   useEffect(() => {
     if (!user) return;
@@ -65,11 +80,13 @@ export function CheckoutPage() {
         const def = addr.items.find((a) => a.isDefault) ?? addr.items[0];
         if (def) setAddressId(def.id);
         const enabledMethod = opt.paymentMethods.find((m) => m.enabled);
-        if (enabledMethod) setPaymentMethod(enabledMethod.id);
-        if (crt.items.length > 0) void refreshQuote("standard", null);
+        const nextMethod = enabledMethod?.id ?? "COD";
+        if (enabledMethod) setPaymentMethod(nextMethod);
+        if (crt.items.length > 0) void refreshQuote("standard", null, 0, nextMethod, def?.id ?? "");
       })
       .catch((err) => setError(err instanceof ClientApiError ? err.message : "Could not load checkout."));
-  }, [user, refreshQuote]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [user]);
 
   async function applyCoupon(event: FormEvent) {
     event.preventDefault();
@@ -179,7 +196,15 @@ export function CheckoutPage() {
                 <div className="choice-list">
                   {addresses.map((addr) => (
                     <label key={addr.id} className="choice-card">
-                      <input type="radio" name="address" checked={addressId === addr.id} onChange={() => setAddressId(addr.id)} />
+                      <input
+                        type="radio"
+                        name="address"
+                        checked={addressId === addr.id}
+                        onChange={() => {
+                          setAddressId(addr.id);
+                          void refreshQuote(deliveryOptionId, appliedCoupon, appliedCoins, paymentMethod, addr.id);
+                        }}
+                      />
                       <div>
                         <strong>{addr.label} · {addr.recipientName}</strong>
                         <p>{addr.line1}{addr.line2 ? ", " + addr.line2 : ""}, {addr.city}, {addr.state} {addr.postalCode}</p>
@@ -230,7 +255,10 @@ export function CheckoutPage() {
                       name="payment"
                       disabled={!method.enabled}
                       checked={paymentMethod === method.id}
-                      onChange={() => setPaymentMethod(method.id)}
+                      onChange={() => {
+                        setPaymentMethod(method.id);
+                        void refreshQuote(deliveryOptionId, appliedCoupon, appliedCoins, method.id, addressId);
+                      }}
                     />
                     <div><strong>{method.label}</strong></div>
                   </label>
@@ -282,8 +310,22 @@ export function CheckoutPage() {
                   />
                 </FormField>
                 <Button type="submit" variant="outline">Redeem</Button>
+                {appliedCoins > 0 && (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={() => {
+                      setCoinsInput("0");
+                      setAppliedCoins(0);
+                      void refreshQuote(deliveryOptionId, appliedCoupon, 0);
+                    }}
+                  >
+                    Clear
+                  </Button>
+                )}
               </form>
             )}
+            {quote?.coinMessage && <p className="sample-note">{quote.coinMessage}</p>}
 
             {quote && (
               <dl className="summary-lines">
@@ -295,6 +337,9 @@ export function CheckoutPage() {
                   <div><dt>Coins redeemed ({quote.coinsApplied})</dt><dd>−{formatMoney(quote.coinDiscountMinor, quote.currency)}</dd></div>
                 )}
                 <div><dt>Shipping ({quote.deliveryOption.label})</dt><dd>{quote.shippingMinor === 0 ? "Free" : formatMoney(quote.shippingMinor, quote.currency)}</dd></div>
+                {(quote.codSurchargeMinor ?? 0) > 0 && (
+                  <div><dt>{quote.codSurchargeReason ?? "COD handling fee"}</dt><dd>{formatMoney(quote.codSurchargeMinor ?? 0, quote.currency)}</dd></div>
+                )}
                 <div><dt>Tax ({(quote.taxRateBps / 100).toFixed(0)}% est.)</dt><dd>{formatMoney(quote.taxMinor, quote.currency)}</dd></div>
                 <div className="summary-total"><dt>Total</dt><dd>{formatMoney(quote.totalMinor, quote.currency)}</dd></div>
               </dl>

@@ -1,5 +1,5 @@
-import { useEffect, useState, type FormEvent, type ReactNode } from "react";
-import { ArrowRight, ShieldCheck } from "lucide-react";
+import { useEffect, useState, type ComponentProps, type FormEvent, type ReactNode } from "react";
+import { ArrowRight, ShieldCheck, Eye, EyeOff, Mail, UserRound, LockKeyhole } from "lucide-react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { Notification } from "@/components/shared/feedback";
 import { Breadcrumbs } from "@/components/shared/presentation";
@@ -47,6 +47,57 @@ function AuthShell({
   );
 }
 
+function CustomerPanel({ register = false, children }: { register?: boolean; children: ReactNode }) {
+  return (
+    <div className="customer-entry">
+      <div className="entry-layout">
+        <div className="entry-photo" aria-hidden="true">
+          <img src="/images/studio-1200.webp" width="1200" height="800" alt="" />
+          <p>Moments worth <em>keeping.</em></p>
+        </div>
+        <section className="entry-panel" aria-labelledby="entry-title">
+          <p className="eyebrow">My Memento</p>
+          <h1 id="entry-title">{register ? "Create your account" : "Welcome back"}</h1>
+          <p className="entry-description">{register ? "Save your favourite gifts and keep your photos, bookings and orders together." : "Sign in to view your orders, bookings and galleries."}</p>
+          {children}
+          <div className="entry-links">
+            {register ? <>
+              <p>Already have an account? <Link to="/login">Sign in</Link></p>
+              <Link to="/verify-email">Have a verification code?</Link>
+            </> : <p>New to THE MEMENTO? <Link to="/register">Create an account</Link></p>}
+          </div>
+        </section>
+      </div>
+    </div>
+  );
+}
+
+function EntryInput({ type, ...props }: ComponentProps<"input">) {
+  const [visible, setVisible] = useState(false);
+  const password = type === "password";
+  const Icon = password ? LockKeyhole : type === "email" ? Mail : UserRound;
+  return (
+    <div className="entry-input">
+      <Icon size={17} aria-hidden="true" />
+      <Input {...props} type={password && visible ? "text" : type} />
+      {password && <button type="button" aria-label={visible ? "Hide password" : "Show password"} onClick={() => setVisible(!visible)}>
+        {visible ? <EyeOff size={18} /> : <Eye size={18} />}
+      </button>}
+    </div>
+  );
+}
+
+declare const __LOCAL_DEMO_PASSWORD__: string | undefined;
+const demoPassword = import.meta.env.DEV && import.meta.env.MODE === "development" &&
+  ["localhost", "127.0.0.1", "[::1]"].includes(window.location.hostname)
+  ? __LOCAL_DEMO_PASSWORD__ : undefined;
+
+const demoRoles = [
+  { label: "Customer", slug: "customer", endpoint: "/auth/login", destination: "/account" },
+  { label: "Admin", slug: "admin", endpoint: "/auth/admin/login", destination: "/admin" },
+  { label: "Super Admin", slug: "super-admin", endpoint: "/auth/super-admin/login", destination: "/super-admin" },
+];
+
 function LoginForm({
   endpoint,
   redirectTo,
@@ -60,6 +111,7 @@ function LoginForm({
   idPrefix: string;
   staffNotice?: string;
 }) {
+  const Field = staffNotice ? Input : EntryInput;
   const { setSession } = useAuth();
   const navigate = useNavigate();
   const [email, setEmail] = useState("");
@@ -67,17 +119,16 @@ function LoginForm({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
-  async function onSubmit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
+  async function signIn(path: string, destination: string, credentials: { email: string; password: string }) {
     setError("");
     setBusy(true);
     try {
-      const data = await apiRequest<Extract<SessionResponse, { authenticated: true }>>(endpoint, {
+      const data = await apiRequest<Extract<SessionResponse, { authenticated: true }>>(path, {
         method: "POST",
-        body: { email, password },
+        body: credentials,
       });
       setSession(data);
-      navigate(redirectTo, { replace: true });
+      navigate(destination, { replace: true });
     } catch (err) {
       setError(err instanceof ClientApiError ? err.message : "Could not sign in right now.");
     } finally {
@@ -86,7 +137,10 @@ function LoginForm({
   }
 
   return (
-    <form className="auth-form" onSubmit={onSubmit}>
+    <form className="auth-form" onSubmit={(event) => {
+      event.preventDefault();
+      void signIn(endpoint, redirectTo, { email, password });
+    }}>
       {staffNotice && (
         <Notification>
           <span className="inline-icon-note">
@@ -97,7 +151,7 @@ function LoginForm({
       )}
       {error && <Notification tone="error">{error}</Notification>}
       <FormField id={idPrefix + "-email"} label="Email address">
-        <Input
+        <Field
           id={idPrefix + "-email"}
           type="email"
           autoComplete="email"
@@ -107,7 +161,7 @@ function LoginForm({
         />
       </FormField>
       <FormField id={idPrefix + "-password"} label="Password">
-        <Input
+        <Field
           id={idPrefix + "-password"}
           type="password"
           autoComplete="current-password"
@@ -116,34 +170,42 @@ function LoginForm({
           required
         />
       </FormField>
+      {!staffNotice && <Link className="entry-forgot" to="/forgot-password">Forgot password?</Link>}
       <Button type="submit" disabled={busy}>
         {busy ? "Signing in…" : submitLabel} <ArrowRight size={16} />
       </Button>
+      {demoPassword && !staffNotice && (
+        <fieldset className="demo-access" disabled={busy}>
+          <legend className="sr-only">Development demo sign-in</legend>
+          <div className="demo-heading">
+            <span>Demo login</span>
+            <small>Local development</small>
+          </div>
+          <div className="demo-roles">
+            {demoRoles.map(role => {
+              const address = "demo-" + role.slug + "@memento.test";
+              return <button key={role.slug} type="button" title={address}
+                onClick={() => void signIn(role.endpoint, role.destination, { email: address, password: demoPassword })}>
+                {role.label}
+              </button>;
+            })}
+          </div>
+          <details>
+            <summary>View demo credentials</summary>
+            {demoRoles.map(role => <p key={role.slug}>{role.label} <code>demo-{role.slug}@memento.test</code></p>)}
+            <p>Password <code>{demoPassword}</code></p>
+          </details>
+        </fieldset>
+      )}
     </form>
   );
 }
 
 export function LoginPage() {
   return (
-    <AuthShell
-      title="Sign in"
-      breadcrumb="Sign in"
-      eyebrow="Customer account"
-      heading="Welcome back."
-      description="Sign in to manage your profile, saved addresses and account preferences."
-      footer={
-        <>
-          <Link className="text-link" to="/forgot-password">
-            Forgot password?
-          </Link>
-          <Link className="text-link" to="/register">
-            Create an account
-          </Link>
-        </>
-      }
-    >
+    <CustomerPanel>
       <LoginForm endpoint="/auth/login" redirectTo="/account" submitLabel="Sign in" idPrefix="login" />
-    </AuthShell>
+    </CustomerPanel>
   );
 }
 
@@ -225,23 +287,7 @@ export function RegisterPage() {
   }
 
   return (
-    <AuthShell
-      title="Create account"
-      breadcrumb="Create account"
-      eyebrow="Customer account"
-      heading="Join THE MEMENTO."
-      description="Create a customer account to save addresses, preferences and prepare for upcoming features."
-      footer={
-        <>
-          <Link className="text-link" to="/login">
-            Already have an account? Sign in
-          </Link>
-          <Link className="text-link" to="/verify-email">
-            Have a verification code?
-          </Link>
-        </>
-      }
-    >
+    <CustomerPanel register>
       <form className="auth-form" onSubmit={onSubmit}>
         {error && <Notification tone="error">{error}</Notification>}
         {message && (
@@ -251,7 +297,7 @@ export function RegisterPage() {
           </Notification>
         )}
         <FormField id="register-name" label="Full name">
-          <Input
+          <EntryInput
             id="register-name"
             autoComplete="name"
             minLength={2}
@@ -262,7 +308,7 @@ export function RegisterPage() {
           />
         </FormField>
         <FormField id="register-email" label="Email address">
-          <Input
+          <EntryInput
             id="register-email"
             type="email"
             autoComplete="email"
@@ -276,8 +322,9 @@ export function RegisterPage() {
           label="Password"
           hint="At least 10 characters with an uppercase letter, lowercase letter and number."
         >
-          <Input
+          <EntryInput
             id="register-password"
+            aria-describedby="register-password-hint"
             type="password"
             autoComplete="new-password"
             minLength={10}
@@ -291,7 +338,7 @@ export function RegisterPage() {
           {busy ? "Submitting…" : "Create account"} <ArrowRight size={16} />
         </Button>
       </form>
-    </AuthShell>
+    </CustomerPanel>
   );
 }
 

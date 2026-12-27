@@ -1,3 +1,5 @@
+> **Customer review** See [PRD §§2–3 coverage and remaining launch work](customer-acceptance.md) for the 28 page groups, imagery, verification and dependencies.
+
 > **R2 storefront** The [50-product storefront revision](storefront-50.md) supersedes R1 homepage, catalogue and enquiry details. R1 role and provider decisions remain open.
 
 > **Current scope** See the [storefront revision](storefront-revision.md) for the product-first homepage and the revised requirement for equal Admin and Super Admin permissions. Runtime permission changes are deferred.
@@ -556,3 +558,57 @@ Source: [THE MEMENTO PRD](<../THE MEMENTO – AI-Powered Photography, Personalis
 | R2 §8 and PRD administrative operations | Product name and publication updates in admin-modules.tsx use versioned audited API. Inventory pagination in management-router.ts. | verify-phase04.mjs isolated PostgreSQL checks for publication visibility, staff edit, customer denial and inventory |
 | R2 §9 | Quote form in features/home/bulk.tsx, validated and stored by modules/community/support-router.ts. | Browser form and isolated valid/invalid API requests passed. No external notification |
 | R2 §§13–15 | Responsive images, card controls, layout, type checking, linting, build and local Railway simulation | See storefront-50.md. Remote Railway verification pending |
+
+
+---
+
+## 28 Customer Website Pages — Full-Stack Compliance Matrix (PRD §3)
+
+*Updated after full-stack audit & implementation of COD surcharge (₹10–15), Admin order notifications, live CMS hero banners, CMS-backed policies, and Admin product creation.*
+
+| # | Page | Route | Frontend | Backend API | PostgreSQL DB | RBAC | Functional & Responsive | Status | Remaining Dependencies / Blockers |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 01 | Home | `/` | Live | `/storefront`, `/banners`, `/offers`, `/testimonials` | Yes | Public | Live 50 products, 3 hero slides, bulk quote, 8 widths | **Implemented and verified** | Final B2World copy/imagery (`D04`, `D05`) |
+| 02 | About Us | `/about` | Live | `/content/about` | Yes | Public | Editorial story, studio setup, team layout | **Implemented and verified** | Real premises photo & team profiles (`D04`); push `portrait-studio-*` |
+| 03 | Photography Services | `/photography` | Live | `/services` | Yes | Public | 12 PRD categories, responsive WebP | **Implemented and verified** | Approved B2World packages (`D08`) |
+| 04 | Service Details | `/photography/:serviceSlug` | Live | `/services/:slug`, `/bookings/availability` | Yes | Public browse / Auth book | Packages, add-ons, reviews, booking entry | **Implemented and verified** | Final pricing & studio hours (`D08`) |
+| 05 | Portfolio | `/portfolio`, `/portfolio/:projectSlug` | Live | `/portfolio[/:slug]` | Yes | Public | Category filter, project detail, album preview | **Implemented and verified** | Cleared client shoots (`D08`) |
+| 06 | Gallery | `/gallery`, `/gallery/:albumSlug` | Live | `/galleries`, `/gallery-images/:id` | Yes | Public / owner-gated private | Grid & masonry, lightbox, keyboard nav, share | **Implemented and verified** | Client consent & approved video assets |
+| 07 | Shop | `/shop`, `/shop/category/:categorySlug` | Live | `/products`, `/categories` | Yes | Public | Search, category/price/variant filters, sort, pagination | **Implemented and verified** | Production SKUs (`D05`) |
+| 08 | Product Details | `/shop/products/:productSlug` | Live | `/products/:slug`, `/me/wishlist` | Yes | Public / Auth actions | Gallery, zoom, variants, stock, reviews, cart/buy/customise | **Implemented and verified** | Final manufacturing imagery (`D05`) |
+| 09 | AI Product Studio | `/studio` | Live | `/studio/*` | Yes | Auth for upload/gen/save | Local `sharp` edits, quotas, print check, cart link | **Awaiting credentials or approval** | `OPENAI_API_KEY` (`D10`); live gen honestly gated `503` |
+| 10 | Customisation | `/shop/products/:productSlug/customise` | Live | `/uploads`, `/customisations` | Yes | Auth for private upload/save | Photo upload, text, crop/resize, print validation | **Implemented and verified** | S3/R2 storage before multi-replica scaling |
+| 11 | Offers | `/offers` | Live | `/offers` | Yes | Public | Active offers, coupons, countdowns, server validation | **Implemented and verified** | Approved campaigns (`D11`) |
+| 12 | Rewards | `/rewards` | Live | `/rewards/config`, `/rewards/activities` | Yes | Public discover / Auth claim | Earning rules, exchange rate, links to earn/games | **Implemented and verified** | Final coin economics (`D11`) |
+| 13 | Games | `/rewards/games` | Live | `/rewards/games/*` | Yes | Auth | 5 server-authoritative games, daily caps, ledger credit | **Implemented and verified** | Final reward caps (`D12`) |
+| 14 | Watch & Earn | `/rewards/watch` | Live | `/rewards/videos/*` | Yes | Auth | Progress tracking, verified completion, duplicate guard | **Implemented and verified** | Licensed video files (`D12`) |
+| 15 | Cart | `/cart` | Live | `/cart`, `/cart/items`, `/cart/merge` | Yes | Guest local / Auth DB | Persist, merge, qty/stock check, customisation info | **Implemented and verified** | None |
+| 16 | Checkout | `/checkout` | Live | `/checkout/options`, `/cart/quote`, `/checkout` | Yes | Auth | Addresses, delivery, coupon, coins, **₹10–15 COD surcharge**, **Admin order notification** | **Implemented and verified** *(COD)* | Razorpay keys (`D07`), email/WhatsApp dispatch (`D13`), pincode zone mapping (`D06`) |
+| 17 | Payment Status | `/payment/:reference` | Live | `/payment-intents/:ref`, `/webhooks/razorpay` | Yes | Owner | Success/pending/failed, COD distinct from paid, HMAC webhook | **Awaiting credentials or approval** | Live Razorpay reconciliation (`D07`) |
+| 18 | My Orders | `/account/orders`, `/account/orders/:id` | Live | `/me/orders[/:id]` | Yes | Owner | History, tracking, customisation snapshot, cancel/refund | **Implemented and verified** | Courier tracking integration |
+| 19 | My Bookings | `/account/bookings`, `/account/bookings/:id` | Live | `/bookings/*` | Yes | Owner | Upcoming/past, holds, anti-double-booking, cancel/reschedule | **Implemented and verified** | Live advance payment (`D07`), studio schedule (`D08`) |
+| 20 | My Gallery | `/account/gallery`, `/account/gallery/:albumId`, `/gallery/share/:token` | Live | `/me/galleries/*`, `/gallery-shares/redeem` | Yes | Owner / scoped grant | Private albums, uploads, saved AI designs, favourites, shares | **Implemented and verified** | S3/R2 signed storage |
+| 21 | My Coins | `/account/coins` | Live | `/me/coins`, `/me/coin-transactions` | Yes | Owner | Ledger, earned/redeemed/expired, non-negative DB check | **Implemented and verified** | Approved exchange rate (`D11`) |
+| 22 | Wishlist | `/account/wishlist` | Live | `/me/wishlist[/:productId]` | Yes | Auth | Save/remove, stock sync, product links | **Implemented and verified** | None |
+| 23 | Feedback & Reviews | `/feedback` | Live | `/reviews`, `/feedback`, `/uploads` | Yes | Auth submit / Admin moderate | Star ratings, attachments, suggestions, complaints, public approved only | **Implemented and verified** | Staff moderation SLA |
+| 24 | Contact Us | `/contact` | Live | `/contact-enquiries`, `/site-settings` | Yes | Public (rate-limited) | General/photo/order/bulk enquiries, live studio settings, WhatsApp link | **Implemented and verified** | Official WhatsApp, email, hours (`D13`) |
+| 25 | FAQ | `/faq` | Live | `/faqs` | Yes | Public / Admin manage | Categorised accessible accordions | **Implemented and verified** | Approved FAQ copy |
+| 26 | Policies | `/policies/{privacy,terms,shipping,refunds}` | Live | `/site-content` (`policy-*`) | Yes | Public / Admin CMS manage | **CMS-backed** live rendering + honest draft fallback | **Implemented and verified** *(draft outline)* | Legal counsel approval (`D06`, `D09`) |
+| 27 | Login & Register | `/login`, `/register`, `/forgot-password`, `/reset-password`, `/verify-email` | Live | `/auth/*` | Yes | Public / rate-limited | Scrypt, HttpOnly cookies, CSRF, recovery, separate Admin/Super Admin logins | **Implemented and verified** | Outbound email provider (`D13`) |
+| 28 | My Account | `/account`, `/account/profile`, `/account/addresses`, `/account/settings` | Live | `/me`, `/me/addresses`, `/me/password` | Yes | Owner | Profile, addresses, password, comm preferences, account nav | **Implemented and verified** | None |
+
+### Role-Based Access Control Governance Note (Client Meeting Conflict)
+- **Client meeting request:** Equal business-operation permissions for **Admin** and **Super Admin** (create/edit/publish/deactivate products, variants, prices, inventory, orders, bookings, offers, reviews, CMS, operational settings). **Both roles currently share all 20 business-operation permissions in `ADMIN_PERMISSIONS`.**
+- **Original PRD §10 safeguard retained (pending B2World sign-off):** `SUPER_ADMIN_ONLY_PERMISSIONS` (`settings.restricted`, `access.admin.manage`, `access.roles.manage`, `audit.activity.read`, `audit.security.read`) and append-only `AdminActivityLog` immutability (PostgreSQL triggers + HTTP `405`) remain restricted and enforced until B2World formally confirms governance changes.
+
+## PRD section 3 customer account entry
+
+The customer request supersedes the separate account gate and header. The signed-out account now uses the login form. Login and registration use the existing studio photograph and shared storefront navigation, including recovery and account routes. Staff login is unchanged. See app/header.tsx, features/auth/auth-pages.tsx, features/account/account-pages.tsx and styles/account.css in apps/web/src.
+
+scripts/verify-customer-entry.mjs passed for login, register, signed-out account, forgot-password, reset-password and verify-email at 360, 390, 430, 768, 1024, 1366, 1440 and 1600 px. The first three passed password toggle and required input checks plus axe WCAG A/AA checks at 390, 768 and 1440. Isolated mobile registration and login and Phase 03 backend checks passed. Live email delivery remains outside this UI change.
+
+## PRD section 3 development role shortcuts
+
+Run npm run demo:enable on the migrated local memento_phase02 database, then npm run dev. On /login or signed-out /account the Customer, Admin and Super Admin buttons call the normal portal endpoints. These are real local privileges. Use only with disposable data and never share or tunnel the development server. The generated shared password is kept in the ignored apps/web/.env.development.local file. Enabling again rotates it. Run npm run demo:disable to remove the setting, deactivate the accounts and revoke sessions while preserving audit history. Do not migrate these accounts to staging or production.
+
+Implementation in apps/api/prisma/demo-accounts.ts, apps/web/vite.config.ts and features/auth/auth-pages.tsx. Verified with node scripts/verify-demo-login.mjs on Vite port 5173 for all roles and eight widths on both pages. Production JS checked for absence of the password and credential disclosure UI.

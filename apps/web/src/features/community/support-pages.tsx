@@ -1,3 +1,4 @@
+import { useSiteSettings } from "@/app/site-settings";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { ArrowLeft, MessageSquare } from "lucide-react";
 import { Link, useParams } from "react-router-dom";
@@ -37,9 +38,11 @@ type TicketDetail = Omit<TicketSummary, "_count"> & {
   }>;
 };
 
-const whatsappNumber = (import.meta.env.VITE_WHATSAPP_NUMBER as string | undefined)?.replace(/[^\d]/g, "");
 
 export function ContactPage() {
+  const details = useSiteSettings();
+  const number = (details?.whatsappNumber || import.meta.env.VITE_WHATSAPP_NUMBER || "").replace(/[^\d]/g, "");
+  const whatsappNumber = /^[1-9]\d{6,14}$/.test(number) ? number : null;
   const { user } = useAuth();
   const [name, setName] = useState(user?.displayName ?? "");
   const [email, setEmail] = useState(user?.email ?? "");
@@ -72,7 +75,7 @@ export function ContactPage() {
         body: { name, email, phone: phone.trim() || undefined, topic, message },
       });
       setMessage("");
-      setNotice("Enquiry received. Our studio team will respond using your email address once messaging providers are connected.");
+      setNotice("Your enquiry has been recorded.");
     } catch (err) {
       setError(err instanceof ClientApiError ? err.message : "Could not send enquiry.");
     } finally {
@@ -153,8 +156,15 @@ export function ContactPage() {
 
           <Card className="account-panel">
             <p className="eyebrow">Studio information</p>
-            <h3>Verified contact details pending</h3>
-            <p>Approved studio address, telephone and business hours will be published here once confirmed by B2World.</p>
+            {details && (details.supportEmail || details.supportPhone || details.studioAddress || details.businessHours) ? (
+              <address className="studio-contact">
+                {details.isFixture && <small>Preview contact details</small>}
+                {details.supportEmail && <a href={"mailto:" + details.supportEmail}>{details.supportEmail}</a>}
+                {details.supportPhone && <a href={"tel:" + details.supportPhone.replace(/[^+\d]/g, "")}>{details.supportPhone}</a>}
+                {details.studioAddress && <p>{details.studioAddress}</p>}
+                {details.businessHours && <p>{details.businessHours}</p>}
+              </address>
+            ) : <p>Use the enquiry form to contact the studio. Public contact details are awaiting approval.</p>}
             <Link className="text-link" to="/feedback">Share feedback or a review</Link>
           </Card>
         </div>

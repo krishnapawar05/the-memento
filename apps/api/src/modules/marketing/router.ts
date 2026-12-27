@@ -9,6 +9,18 @@ import { computeLoyaltyTier, ensureReferralCode, getLoyaltyConfig } from "./serv
 
 export const marketingRouter = Router();
 
+const visibleSource = process.env.NODE_ENV !== "production" && process.env.MEMENTO_SHOW_FIXTURES === "true" ? {} : { fixture:false };
+const published = { ...visibleSource, status:"PUBLISHED" as const };
+const publicMedia = { asset:{ ...visibleSource, rightsCleared:true } };
+const eligible = {
+  ...published, category:published, variants:{some:published}, images:{some:publicMedia},
+};
+const display = {
+  category:{select:{slug:true,name:true}},
+  images:{where:publicMedia,orderBy:{position:"asc" as const},take:1,include:{asset:true}},
+  variants:{where:published,orderBy:{position:"asc" as const},take:1},
+};
+
 marketingRouter.use((_request, response, next) => {
   response.set("Cache-Control", "no-store");
   next();
@@ -23,7 +35,7 @@ marketingRouter.get("/offers", async (request, response) => {
   const session = await getActiveSession(request);
   const now = new Date();
   const rows = await db.offer.findMany({
-    where: { active: true, endsAt: { gt: now } },
+    where: { ...visibleSource, active: true, endsAt: { gt: now } },
     orderBy: [{ isFlashSale: "desc" }, { priority: "desc" }, { startsAt: "asc" }],
     include: {
       coupons: { where: { active: true }, select: { code: true } },
@@ -68,24 +80,16 @@ marketingRouter.get("/marketing/highlights", async (request, response) => {
 
   const [featured, newArrivals, recentOrderSums] = await Promise.all([
     db.product.findMany({
-      where: { status: "PUBLISHED", featured: true },
+      where: { ...eligible, featured: true },
       orderBy: { createdAt: "desc" },
       take: 8,
-      include: {
-        category: { select: { slug: true, name: true } },
-        images: { orderBy: { position: "asc" }, take: 1, include: { asset: true } },
-        variants: { where: { status: "PUBLISHED" }, take: 1 },
-      },
+      include: display,
     }),
     db.product.findMany({
-      where: { status: "PUBLISHED" },
+      where: { ...eligible },
       orderBy: { createdAt: "desc" },
       take: 8,
-      include: {
-        category: { select: { slug: true, name: true } },
-        images: { orderBy: { position: "asc" }, take: 1, include: { asset: true } },
-        variants: { where: { status: "PUBLISHED" }, take: 1 },
-      },
+      include: display,
     }),
     db.orderItem.groupBy({
       by: ["productSlug"],
@@ -118,12 +122,8 @@ marketingRouter.get("/marketing/highlights", async (request, response) => {
   const trendingSlugs = recentOrderSums.map((row) => row.productSlug);
   const trendingProducts = trendingSlugs.length
     ? await db.product.findMany({
-        where: { status: "PUBLISHED", slug: { in: trendingSlugs } },
-        include: {
-          category: { select: { slug: true, name: true } },
-          images: { orderBy: { position: "asc" }, take: 1, include: { asset: true } },
-          variants: { where: { status: "PUBLISHED" }, take: 1 },
-        },
+        where: { ...eligible, slug: { in: trendingSlugs } },
+        include: display,
       })
     : [];
 
@@ -139,13 +139,9 @@ marketingRouter.get("/marketing/highlights", async (request, response) => {
     const viewedIds = recentViews.map((v) => v.product.id);
     if (catIds.length > 0) {
       const recs = await db.product.findMany({
-        where: { status: "PUBLISHED", categoryId: { in: catIds }, id: { notIn: viewedIds } },
+        where: { ...eligible, categoryId: { in: catIds }, id: { notIn: viewedIds } },
         take: 4,
-        include: {
-          category: { select: { slug: true, name: true } },
-          images: { orderBy: { position: "asc" }, take: 1, include: { asset: true } },
-          variants: { where: { status: "PUBLISHED" }, take: 1 },
-        },
+        include: display,
       });
       recommended = recs.map(mapCard);
     }

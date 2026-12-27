@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { Link } from "react-router-dom";
 import { ErrorState, LoadingState } from "@/components/shared/feedback";
 import { Card } from "@/components/shared/presentation";
 import { apiRequest, ClientApiError } from "@/features/auth/api";
@@ -85,32 +86,34 @@ export function AdminOverviewPanel() {
 
   const m = summary.metrics;
   const kpis = [
-    { label: "Total customers", value: String(m.totalCustomers) },
-    { label: "Total orders", value: String(m.totalOrders) },
-    { label: "Total revenue (paid)", value: formatMoney(m.totalRevenueMinor, "INR") },
-    { label: "Pending orders", value: String(m.pendingOrders) },
-    { label: "Completed orders", value: String(m.completedOrders) },
-    { label: "Photography bookings", value: String(m.totalBookings) },
-    { label: "Pending bookings", value: String(m.pendingBookings) },
-    { label: "Total products", value: String(m.totalProducts) },
-    { label: "Low-stock variants", value: String(m.lowStockProducts) },
-    { label: "Active offers", value: String(m.activeOffers) },
-    { label: "Coins issued", value: String(m.coinsIssued) },
-    { label: "Coins redeemed", value: String(m.coinsRedeemed) },
-    { label: "AI generations", value: String(m.aiGenerations) },
-    { label: "Customer feedback", value: String(m.customerFeedback) },
-    { label: "Captured payments", value: `${m.paymentReports.capturedCount} (${formatMoney(m.paymentReports.capturedTotalMinor, "INR")})` },
-    { label: "Refunds recorded", value: `${m.paymentReports.refundCount} (${formatMoney(m.paymentReports.refundTotalMinor, "INR")})` },
+    { label: "Total customers", value: String(m.totalCustomers), to: "/admin/customers" },
+    { label: "Total orders", value: String(m.totalOrders), to: "/admin/orders" },
+    { label: "Total revenue (paid)", value: formatMoney(m.totalRevenueMinor, "INR"), to: "/admin/payments" },
+    { label: "Pending orders", value: String(m.pendingOrders), to: "/admin/orders" },
+    { label: "Completed orders", value: String(m.completedOrders), to: "/admin/orders" },
+    { label: "Photography bookings", value: String(m.totalBookings), to: "/admin/bookings" },
+    { label: "Pending bookings", value: String(m.pendingBookings), to: "/admin/bookings" },
+    { label: "Total products", value: String(m.totalProducts), to: "/admin/products" },
+    { label: "Low-stock variants", value: String(m.lowStockProducts), to: "/admin/products" },
+    { label: "Active offers", value: String(m.activeOffers), to: "/admin/offers" },
+    { label: "Coins issued", value: String(m.coinsIssued), to: "/admin/coins" },
+    { label: "Coins redeemed", value: String(m.coinsRedeemed), to: "/admin/coins" },
+    { label: "AI generations", value: String(m.aiGenerations), to: "/admin/studio" },
+    { label: "Customer feedback", value: String(m.customerFeedback), to: "/admin/feedback" },
+    { label: "Captured payments", value: `${m.paymentReports.capturedCount} (${formatMoney(m.paymentReports.capturedTotalMinor, "INR")})`, to: "/admin/payments" },
+    { label: "Refunds recorded", value: `${m.paymentReports.refundCount} (${formatMoney(m.paymentReports.refundTotalMinor, "INR")})`, to: "/admin/refunds" },
   ];
 
   return (
     <div className="account-stack">
       <div className="admin-kpi-grid">
         {kpis.map((item) => (
-          <Card key={item.label} className="admin-kpi-card">
-            <p className="eyebrow">{item.label}</p>
-            <strong>{item.value}</strong>
-          </Card>
+          <Link key={item.label} to={item.to} className="admin-kpi-card" style={{ textDecoration: "none", color: "inherit" }}>
+            <Card className="admin-kpi-card">
+              <p className="eyebrow">{item.label}</p>
+              <strong>{item.value}</strong>
+            </Card>
+          </Link>
         ))}
       </div>
 
@@ -123,6 +126,14 @@ export function AdminOverviewPanel() {
           <AccessibleBarChart
             title="Top products (actual orders)"
             rows={analytics.topProducts.map((r) => ({ label: r.name, value: r.revenueMinor, display: `${r.quantity} sold · ${formatMoney(r.revenueMinor, "INR")}` }))}
+          />
+          <AccessibleBarChart
+            title="Photography bookings by status"
+            rows={analytics.bookingsByStatus.map((r) => ({ label: r.status.replace(/_/g, " "), value: r.count, display: String(r.count) }))}
+          />
+          <AccessibleBarChart
+            title="Customer feedback by status"
+            rows={analytics.feedbackByStatus.map((r) => ({ label: r.status.replace(/_/g, " "), value: r.count, display: String(r.count) }))}
           />
         </div>
       )}

@@ -20,10 +20,20 @@ studioManagement.get("/studio/settings", async (request, response) => {
   response.json(config);
 });
 
+const templateSchema = z
+  .object({
+    id: z.string().trim().min(2).max(60),
+    label: z.string().trim().min(2).max(80),
+    description: z.string().trim().min(2).max(240),
+    style: z.string().trim().min(2).max(80),
+  })
+  .strict();
+
 const settingsSchema = z
   .object({
-    enabledOps: z.array(z.enum(["crop_resize", "enhance", "text_to_image", "image_to_image", "background_removal", "background_replacement"])).min(1),
+    enabledOps: z.array(z.enum(["crop_resize", "enhance", "collage", "text_to_image", "image_to_image", "background_removal", "background_replacement"])).min(1),
     styles: z.array(z.string().trim().min(2).max(80)).min(1).max(30),
+    templates: z.array(templateSchema).min(1).max(30).optional(),
     maxPerUserDay: z.number().int().min(1).max(500),
     maxGlobalDay: z.number().int().min(1).max(100000),
     safetyEnabled: z.boolean(),
@@ -43,6 +53,7 @@ studioManagement.put("/studio/settings", async (request, response) => {
       data: {
         enabledOps: data.enabledOps,
         styles: data.styles,
+        ...(data.templates ? { templates: data.templates } : {}),
         maxPerUserDay: data.maxPerUserDay,
         maxGlobalDay: data.maxGlobalDay,
         safetyEnabled: data.safetyEnabled,

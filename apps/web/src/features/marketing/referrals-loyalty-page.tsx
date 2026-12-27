@@ -141,6 +141,28 @@ export function ReferralsLoyaltyPage() {
             <p className="eyebrow"><Award size={14} aria-hidden="true" /> Membership tier</p>
             <h2>{loyalty.tier}</h2>
             <p>Verified lifetime spend: <strong>{formatMoney(loyalty.verifiedSpendMinor, "INR")}</strong></p>
+            {(() => {
+              const nextThreshold =
+                loyalty.tier === "IVORY"
+                  ? loyalty.thresholds.bronzeSpendMinor
+                  : loyalty.tier === "BRONZE"
+                    ? loyalty.thresholds.goldSpendMinor
+                    : loyalty.tier === "GOLD"
+                      ? loyalty.thresholds.heirloomSpendMinor
+                      : null;
+              if (!nextThreshold) return <p className="sample-note">Highest tier reached.</p>;
+              const pct = Math.min(100, Math.round((loyalty.verifiedSpendMinor / Math.max(1, nextThreshold)) * 100));
+              return (
+                <>
+                  <div className="watch-progress-bar" role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100} aria-label="Progress toward next loyalty tier">
+                    <div className="watch-progress-fill" style={{ width: `${pct}%` }} />
+                  </div>
+                  <p className="sample-note">
+                    {pct}% toward next tier ({formatMoney(nextThreshold, "INR")})
+                  </p>
+                </>
+              );
+            })()}
             <p className="sample-note">
               Bronze from {formatMoney(loyalty.thresholds.bronzeSpendMinor, "INR")} · Gold from {formatMoney(loyalty.thresholds.goldSpendMinor, "INR")} · Heirloom from {formatMoney(loyalty.thresholds.heirloomSpendMinor, "INR")}
             </p>
@@ -175,6 +197,15 @@ export function ReferralsLoyaltyPage() {
               <Button type="button" variant="outline" onClick={copyReferral}>
                 {copied ? <Check size={16} aria-hidden="true" /> : <Copy size={16} aria-hidden="true" />}
                 {copied ? "Copied link" : "Copy invite link"}
+              </Button>
+              <Button asChild variant="outline">
+                <a
+                  href={`https://wa.me/?text=${encodeURIComponent(`Join THE MEMENTO with my referral code ${referrals.referralCode}: ${new URL(referrals.referralPath, window.location.origin).toString()}`)}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  Share via WhatsApp
+                </a>
               </Button>
             </div>
             {!referrals.alreadyReferred && (

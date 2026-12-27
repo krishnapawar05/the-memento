@@ -53,24 +53,24 @@ export function FeedbackPage() {
     if (!file || !user) return;
     setError("");
     setNotice("");
+    event.target.value = "";
+    setAttachmentName("");
+    setAttachmentUploadId(null);
+    if (file.size > 8 * 1024 * 1024) {
+      setError("Select an image up to 8 MB.");
+      return;
+    }
     setUploading(true);
     try {
-      const formData = new FormData();
-      formData.append("file", file);
-      formData.append("purpose", "review_attachment");
-      const headers: Record<string, string> = {};
-      if (csrfToken) headers["X-CSRF-Token"] = csrfToken;
-      const response = await fetch("/api/v1/uploads", {
-        method: "POST",
-        credentials: "same-origin",
-        headers,
-        body: formData,
+      const created = await apiRequest<{ id: string; originalFilename: string }>("/uploads", {
+        method: "POST", csrfToken,
+        body: { filename: file.name, purpose: "review_attachment", dataBase64: await new Promise<string>((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onerror = () => reject(new Error("Could not read this file."));
+          reader.onload = () => resolve(String(reader.result));
+          reader.readAsDataURL(file);
+        }) },
       });
-      if (!response.ok) {
-        const body = (await response.json().catch(() => null)) as { error?: { message?: string } } | null;
-        throw new Error(body?.error?.message ?? "Upload failed.");
-      }
-      const created = (await response.json()) as { id: string; originalFilename: string };
       setAttachmentUploadId(created.id);
       setAttachmentName(created.originalFilename);
       setNotice(`Attached photo: ${created.originalFilename}`);
@@ -209,9 +209,13 @@ export function FeedbackPage() {
                   type="file"
                   accept="image/jpeg,image/png,image/webp"
                   onChange={handleFileUpload}
-                  disabled={uploading}
+                  disabled={uploading || submitting}
                 />
-                {attachmentName && <p className="sample-note">Attached: {attachmentName}</p>}
+                {attachmentName && <p className="sample-note">Attached: {attachmentName} <button type="button" onClick={() => {
+                  setAttachmentName("");
+                  setAttachmentUploadId(null);
+                  setNotice("");
+                }}>Remove</button></p>}
               </FormField>
 
               <Button type="submit" disabled={submitting || uploading}>

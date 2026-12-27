@@ -178,3 +178,8 @@
   .shop-grid { grid-template-columns: 1fr; }
   .shop-search-form { flex-direction: column; }
 }
+
+
+.customise-stage .product-example { padding:0; background:var(--white); min-height:0; }
+.customise-stage .mockup-frame.product-example .mockup-print-area { aspect-ratio:1; width:min(100%,30rem); border:0; box-shadow:none; }
+.mockup-print-area img { position:absolute; inset:0; }

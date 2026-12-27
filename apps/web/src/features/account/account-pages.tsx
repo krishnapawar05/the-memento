@@ -1,3 +1,4 @@
+import { LoginPage } from "@/features/auth/auth-pages";
 import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { LogOut, Plus, Trash2 } from "lucide-react";
 import { Link, NavLink, useNavigate } from "react-router-dom";
@@ -33,22 +34,7 @@ export function AccountShell({ title, children }: { title: string; children: Rea
 
   if (loading) return <div className="shell account-page"><LoadingState label="Checking your session…" /></div>;
 
-  if (!user) {
-    return (
-      <div className="shell account-page">
-        <Breadcrumbs current={title} />
-        <section className="account-gate">
-          <p className="eyebrow">Sign in required</p>
-          <h1>Your account awaits.</h1>
-          <p>Sign in to view your profile, manage saved addresses and update preferences.</p>
-          <div className="photo-actions">
-            <Button asChild><Link to="/login">Sign in</Link></Button>
-            <Button asChild variant="outline"><Link to="/register">Create account</Link></Button>
-          </div>
-        </section>
-      </div>
-    );
-  }
+  if (!user) return <LoginPage />;
 
   async function handleLogout() {
     await logout();

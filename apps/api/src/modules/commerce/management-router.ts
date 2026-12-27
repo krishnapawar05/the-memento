@@ -7,8 +7,8 @@ import { ApiError, found } from "../../http/errors.js";
 import { requireCsrf, requirePermission } from "../access/staff-session.js";
 import { recordActivity } from "../audit/activity.js";
 import { clientIp } from "../auth/security.js";
-import { reverseOrderCoins } from "../rewards/ledger.js";
-import { reverseOrderPromotions } from "../marketing/service.js";
+import { awardPurchaseCoins, reverseOrderCoins } from "../rewards/ledger.js";
+import { qualifyReferralForOrder, reverseOrderPromotions } from "../marketing/service.js";
 import { createRazorpayRefund, isRazorpayConfigured } from "./razorpay.js";
 
 export const commerceManagement = Router();
@@ -231,4 +231,111 @@ commerceManagement.post("/refunds", async (request, response) => {
   }
 
   response.status(reserved.replayed ? 200 : 201).json(reserved.refund);
+});
+
+// Authorised Cash on Delivery collection recording (distinct from online gateway verification).
+commerceManagement.post("/orders/:id/record-cod-collection", async (request, response) => {
+  const actor = await requirePermission(request, "payments.read");
+  requireCsrf(request, actor, process.env.NODE_ENV === "production");
+  const orderId = uuidSchema.parse(request.params.id);
+  const { reference, reason } = z
+    .object({
+      reference: z.string().trim().min(3).max(80).optional(),
+      reason: reasonSchema,
+    })
+    .strict()
+    .parse(request.body);
+
+  const result = await db.$transaction(
+    async (tx) => {
+      const order = found(
+        await tx.order.findUnique({
+          where: { id: orderId },
+          include: {
+            paymentIntent: true,
+            items: { include: { reservation: true } },
+          },
+        }),
+        "Order not found.",
+      );
+      if (order.paymentMethod !== "COD") {
+        throw new ApiError(422, "NOT_COD_ORDER", "Only Cash on Delivery orders can be marked collected here.");
+      }
+      if (order.orderStatus === "CANCELLED") {
+        throw new ApiError(409, "ORDER_CANCELLED", "Cancelled orders cannot be marked paid.");
+      }
+      if (order.paymentStatus === "PAID") {
+        return { replayed: true, order };
+      }
+
+      const providerPaymentId = reference ? `cod_${reference}` : `cod_${order.orderNumber}`;
+      if (order.paymentIntent) {
+        await tx.payment.upsert({
+          where: { providerPaymentId },
+          update: { status: "CAPTURED", verifiedAt: new Date() },
+          create: {
+            intentId: order.paymentIntent.id,
+            provider: "COD",
+            providerPaymentId,
+            method: "COD",
+            amountMinor: order.totalMinor,
+            currency: order.currency,
+            status: "CAPTURED",
+            verifiedAt: new Date(),
+          },
+        });
+        await tx.paymentIntent.update({ where: { id: order.paymentIntent.id }, data: { status: "PAID" } });
+      }
+
+      for (const item of order.items) {
+        if (item.reservation && item.reservation.status === "HELD") {
+          await tx.inventoryReservation.update({ where: { id: item.reservation.id }, data: { status: "CONSUMED" } });
+          await tx.inventory.update({
+            where: { id: item.reservation.inventoryId },
+            data: {
+              onHand: { decrement: item.reservation.quantity },
+              reserved: { decrement: item.reservation.quantity },
+              version: { increment: 1 },
+            },
+          });
+        }
+      }
+
+      const next = await tx.order.update({ where: { id: orderId }, data: { paymentStatus: "PAID" } });
+      await awardPurchaseCoins(tx, orderId, actor.actorId);
+      await qualifyReferralForOrder(tx, orderId, order.userId, actor.actorId);
+
+      await tx.orderStatusEvent.create({
+        data: {
+          orderId,
+          actorId: actor.actorId,
+          previousStatus: order.orderStatus,
+          newStatus: order.orderStatus,
+          note: `COD cash collection recorded (${providerPaymentId}): ${reason}`,
+        },
+      });
+      await recordActivity(
+        tx,
+        {
+          actorId: actor.actorId,
+          actorName: actor.actorName,
+          sessionId: actor.sessionId,
+          ipAddress: clientIp(request),
+          action: "record_cod_collection",
+          module: "payments",
+          entityId: orderId,
+          approvalStatus: "approved",
+          reason,
+          requestId: randomUUID(),
+        },
+        { paymentStatus: order.paymentStatus },
+        { paymentStatus: "PAID", reference: providerPaymentId, amountMinor: order.totalMinor },
+      );
+
+      return { replayed: false, order: next };
+    },
+    { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
+  );
+
+  response.status(result.replayed ? 200 : 201).json(result.order);
 });

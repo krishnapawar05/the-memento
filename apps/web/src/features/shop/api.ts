@@ -17,6 +17,8 @@ export type ProductCategoryDto = {
   slug: string;
   name: string;
   description: string;
+  seoTitle?: string | null;
+  seoDescription?: string | null;
   fixture: boolean;
   cover: MediaAssetDto | null;
   productCount: number;
@@ -91,6 +93,8 @@ export type ProductDetailDto = {
   name: string;
   subtitle: string;
   description: string;
+  seoTitle?: string | null;
+  seoDescription?: string | null;
   fixture: boolean;
   featured: boolean;
   trending: boolean;

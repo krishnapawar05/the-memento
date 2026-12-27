@@ -1,3 +1,4 @@
+import { ReviewForm } from "@/features/community/review-form";
 import { ArrowRight, Check } from "lucide-react";
 import { Link, useParams, useSearchParams } from "react-router-dom";
 import { EmptyState, Notification } from "@/components/shared/feedback";
@@ -7,14 +8,20 @@ import { usePublic, type Service, type ServiceDetail } from "./api";
 import { AssetImage, FetchFeedback, formatPrice, PhotoCard, PhotoIntro, PhotographyPage } from "./components";
 
 export function ServicesPage() {
-  const result = usePublic<{ items: Service[] }>("/services");
+  const result = usePublic<{ items: (Service & { packages: Pick<ServiceDetail["packages"][number], "title" | "slug" | "amountMinor" | "currency" | "fixture">[] })[] }>("/services");
   return (
     <PhotographyPage title="Photography services">
       <PhotoIntro label="The photography studio" title="Photography for every chapter."
         description="Explore wedding, family, studio and editorial photography." fixture={result.data?.items.some((item) => item.fixture)} />
       {!result.data ? <FetchFeedback error={result.error} retry={result.retry} /> : result.data.items.length
         ? <div className="service-grid">{result.data.items.map((item) =>
-            <PhotoCard key={item.slug} title={item.title} description={item.summary} asset={item.cover} href={"/photography/" + item.slug} />)}</div>
+            <div key={item.slug}>
+              <PhotoCard title={item.title} description={item.summary} asset={item.cover} href={"/photography/" + item.slug} />
+              {item.packages.map(pkg => <Link className="package-link" key={pkg.slug} to={"/photography/"+item.slug+"/book?package="+pkg.slug}>
+                <span>{pkg.title}</span>
+                <strong>{pkg.fixture && "Example · "}{formatPrice(pkg)}</strong>
+              </Link>)}
+            </div>)}</div>
         : <EmptyState title="Services are pending publication" description="Published photography services will appear here." />}
     </PhotographyPage>
   );
@@ -73,6 +80,7 @@ export function ServicePage() {
 
       <section className="photo-section" aria-labelledby="service-reviews-title">
         <SectionHeading id="service-reviews-title" title="Client reviews" />
+        <ReviewForm key={service.slug} kind="service" target={service.slug} />
         {service.reviews.length ? <div className="photo-panel-grid">{service.reviews.map((review) => (
           <figure className="photo-panel" key={review.id}><p>{review.rating} out of 5</p><blockquote>{review.quote}</blockquote><figcaption>{review.attribution}</figcaption></figure>
         ))}</div> : <EmptyState title="No published reviews" description="Approved client reviews will appear here." />}

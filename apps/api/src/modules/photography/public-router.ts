@@ -45,7 +45,16 @@ function pageResult<T>(items: T[], page: number, limit: number) {
 }
 
 photographyPublic.get("/services", async (_request, response) => {
-  const items = await db.photographyService.findMany({ where: serviceWhere, select: serviceCard, orderBy: order });
+  const items = await db.photographyService.findMany({
+    where: serviceWhere, orderBy: order,
+    select: {
+      ...serviceCard,
+      packages: {
+        where: release, orderBy: order,
+        select: { slug: true, title: true, amountMinor: true, currency: true, fixture: true },
+      },
+    },
+  });
   response.json({ items });
 });
 

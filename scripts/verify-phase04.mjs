@@ -288,7 +288,7 @@ async function verifyBrowser() {
     await page.getByLabel("Product to edit").waitFor();
     if (width===360) {
       await page.getByLabel("Product to edit").selectOption({label:"The Portrait Frame"});
-      await page.getByLabel("Product name").fill("QA Portrait Frame");
+      await page.getByLabel("Product name", { exact: true }).fill("QA Portrait Frame");
       await page.getByLabel("Change reason").fill("Verify storefront refresh");
       await page.getByRole("button",{name:"Save product"}).click();
       await page.getByText("Product saved.").waitFor();

@@ -87,3 +87,63 @@
 @media (max-width: 600px) {
   .address-form-grid { grid-template-columns: 1fr; }
 }
+
+/* Customer sign-in and registration */
+.customer-entry { padding: clamp(1.5rem, 4vw, 4rem) var(--gutter); }
+.entry-layout {
+  max-width: 66rem;
+  margin-inline: auto;
+  display: grid;
+  grid-template-columns: 48% 52%;
+  background: var(--white);
+  box-shadow: 0 8px 36px rgb(23 23 23 / 7%);
+}
+.entry-photo { position: relative; isolation: isolate; background: var(--charcoal); }
+.entry-photo img { position: absolute; inset: 0; height: 100%; width: 100%; object-fit: cover; object-position: 46% center; z-index: -1; }
+.entry-photo p {
+  position: absolute;
+  inset: auto 0 0;
+  background: linear-gradient(transparent, rgb(23 23 23 / 90%));
+  padding: 7rem 9% 9%;
+  font: 500 clamp(2rem, 3.5vw, 3rem)/1.13 var(--heading-face);
+  letter-spacing: -.035em;
+  color: var(--white);
+}
+.entry-photo em { display: block; color: var(--warm-ivory); }
+.entry-panel { min-width: 0; padding: clamp(2rem, 4vw, 3.75rem); align-self: center; }
+.entry-panel .eyebrow { display: flex; align-items: center; gap: .7rem; }
+.entry-panel .eyebrow::before { content: ""; width: 2rem; height: 2px; background: var(--muted-gold); }
+.entry-panel h1 { font-size: clamp(2rem, 3.2vw, 2.75rem); letter-spacing: -.04em; margin: .6rem 0; }
+.entry-description { font-size: .925rem; color: var(--muted-foreground); margin-bottom: 1.6rem; }
+.entry-input { position: relative; }
+.entry-input > svg { position: absolute; left: .9rem; top: 50%; transform: translateY(-50%); color: var(--muted-foreground); pointer-events: none; }
+.entry-input input { width: 100%; padding-inline: 2.6rem 2.8rem; font-size: 1rem; min-height: 3rem; }
+.entry-input button { position: absolute; inset: 0 0 0 auto; width: 2.8rem; cursor: pointer; display: grid; place-items: center; }
+.entry-panel .auth-form .ui-button { width: 100%; justify-content: center; min-height: 3rem; }
+.entry-panel a { text-decoration: underline; text-underline-offset: .22em; font-weight: 600; padding-block: .5rem; display: inline-block; }
+.entry-forgot { justify-self: end; font-size: .84rem; margin-block: -.6rem; }
+.entry-links { border-top: 1px solid var(--soft-beige); padding-top: .75rem; margin-top: 1.5rem; text-align: center; font-size: .875rem; }
+@media (max-width: 850px) {
+  .entry-layout { grid-template-columns: 38% 62%; }
+}
+@media (max-width: 679px) {
+  .customer-entry { padding: 0; background: var(--white); }
+  .entry-layout { display: block; box-shadow: none; }
+  .entry-photo { height: clamp(7rem, 30vw, 11rem); }
+  .entry-photo p { display: none; }
+  .entry-panel { padding: 1.5rem var(--gutter); }
+  .entry-description { margin-bottom: 1.1rem; }
+  .entry-panel .auth-form { gap: .85rem; }
+}
+
+.demo-access { min-width: 0; border-top: 1px dashed var(--border); padding-top: 1rem; margin-top: .25rem; }
+.demo-heading, .demo-access details p { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .25rem; }
+.demo-heading span { font-size: .75rem; text-transform: uppercase; letter-spacing: .1em; font-weight: 650; }
+.demo-heading small, .demo-access details { font-size: .75rem; color: var(--muted-foreground); }
+.demo-roles { display: grid; grid-template-columns: 1fr .85fr 1.3fr; gap: .45rem; margin-top: .65rem; }
+.demo-roles button { min-height: 44px; padding: .35rem .2rem; border: 1px solid var(--soft-beige); border-radius: var(--radius); background: var(--warm-ivory); font-size: .8rem; font-weight: 600; cursor: pointer; }
+.demo-roles button:hover, .demo-roles button:focus-visible { border-color: var(--muted-gold); }
+.demo-roles button:disabled { opacity: .65; cursor: wait; }
+.demo-access summary { cursor: pointer; padding-top: .65rem; width: fit-content; }
+.demo-access details p { margin-top: .5rem; }
+.demo-access code { overflow-wrap: anywhere; user-select: all; color: var(--charcoal); }

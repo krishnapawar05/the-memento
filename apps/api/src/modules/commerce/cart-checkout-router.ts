@@ -8,7 +8,8 @@ import { requireAuth, requireCsrf } from "../access/staff-session.js";
 import { availableStock, effectivePriceMinor } from "../catalogue/shared.js";
 import { applyCoinTransaction, awardPurchaseCoins, computeCoinRedemption, reverseOrderCoins } from "../rewards/ledger.js";
 import { qualifyReferralForOrder, reverseOrderPromotions } from "../marketing/service.js";
-import { DELIVERY_OPTIONS, TAX_RATE_BPS, computeShippingMinor, computeTaxMinor, evaluateCoupon } from "./pricing.js";
+import { enqueueNotification } from "../notifications/service.js";
+import { DELIVERY_OPTIONS, TAX_RATE_BPS, computeCodSurchargeMinor, computeShippingMinor, computeTaxMinor, evaluateCoupon } from "./pricing.js";
 import {
   createRazorpayOrder,
   fetchRazorpayPayment,
@@ -334,6 +335,8 @@ const quoteSchema = z
     deliveryOptionId: z.enum(["standard", "express"]).default("standard"),
     couponCode: z.string().trim().max(40).nullable().optional(),
     coinsToRedeem: z.number().int().min(0).max(1_000_000).default(0),
+    paymentMethod: z.enum(["UPI", "CARD", "NETBANKING", "WALLET", "COD"]).optional(),
+    addressId: uuidSchema.nullable().optional(),
   })
   .strict();
 
@@ -345,6 +348,9 @@ commerceRouter.post("/cart/quote", async (request, response) => {
   const quote = await db.$transaction(
     async (tx) => {
       const cart = await loadCartProjection(tx, session.actorId);
+      const address = input.addressId
+        ? await tx.customerAddress.findFirst({ where: { id: input.addressId, userId: session.actorId }, select: { postalCode: true } })
+        : null;
       const coupon = await evaluateCoupon(tx, {
         code: input.couponCode,
         userId: session.actorId,
@@ -358,7 +364,8 @@ commerceRouter.post("/cart/quote", async (request, response) => {
       const afterDiscount = Math.max(0, cart.subtotalMinor - coupon.discountMinor);
       const { option, shippingMinor } = computeShippingMinor(input.deliveryOptionId, afterDiscount);
       const taxMinor = computeTaxMinor(afterDiscount);
-      const preCoinTotal = afterDiscount + shippingMinor + taxMinor;
+      const { codSurchargeMinor, codSurchargeReason } = computeCodSurchargeMinor(input.paymentMethod, address?.postalCode);
+      const preCoinTotal = afterDiscount + shippingMinor + codSurchargeMinor + taxMinor;
       const stackingBlocked = coupon.applied && !coupon.allowCoinStacking && input.coinsToRedeem > 0;
       const coinRedemption = await computeCoinRedemption(
         tx,
@@ -381,6 +388,8 @@ commerceRouter.post("/cart/quote", async (request, response) => {
         coupon,
         deliveryOption: option,
         shippingMinor,
+        codSurchargeMinor,
+        codSurchargeReason,
         taxMinor,
         taxRateBps: TAX_RATE_BPS,
         totalMinor,
@@ -545,7 +554,8 @@ commerceRouter.post("/checkout", async (request, response) => {
       const afterDiscount = Math.max(0, subtotalMinor - coupon.discountMinor);
       const { option, shippingMinor } = computeShippingMinor(data.deliveryOptionId, afterDiscount);
       const taxMinor = computeTaxMinor(afterDiscount);
-      const preCoinTotal = afterDiscount + shippingMinor + taxMinor;
+      const { codSurchargeMinor, codSurchargeReason } = computeCodSurchargeMinor(data.paymentMethod, address.postalCode);
+      const preCoinTotal = afterDiscount + shippingMinor + codSurchargeMinor + taxMinor;
       const coinRedemption = await computeCoinRedemption(tx, session.actorId, data.coinsToRedeem, preCoinTotal);
       if (data.coinsToRedeem > 0 && coinRedemption.coinsApplied === 0) {
         throw new ApiError(422, "INVALID_COIN_REDEMPTION", coinRedemption.message ?? "Coins cannot be applied to this order.");
@@ -569,7 +579,7 @@ commerceRouter.post("/checkout", async (request, response) => {
           discountMinor: coupon.discountMinor,
           coinsApplied: coinRedemption.coinsApplied,
           coinDiscountMinor: coinRedemption.coinDiscountMinor,
-          shippingMinor,
+          shippingMinor: shippingMinor + codSurchargeMinor,
           taxMinor,
           totalMinor,
           couponCode: coupon.applied ? coupon.code : null,
@@ -595,6 +605,9 @@ commerceRouter.post("/checkout", async (request, response) => {
             state: address.state,
             postalCode: address.postalCode,
             country: address.country,
+            ...(codSurchargeMinor > 0
+              ? { baseShippingMinor: shippingMinor, codSurchargeMinor, codSurchargeReason }
+              : {}),
           },
           events: {
             create: {
@@ -650,6 +663,12 @@ commerceRouter.post("/checkout", async (request, response) => {
           orderId: createdOrder.id,
           actorId: session.actorId,
           reason: "Order checkout coin redemption",
+          metadata: {
+            coinValueMinor: coinRedemption.config.coinValueMinor,
+            minRedeemCoins: coinRedemption.config.minRedeemCoins,
+            maxCoinsPerOrder: coinRedemption.config.maxCoinsPerOrder,
+            coinDiscountMinor: coinRedemption.coinDiscountMinor,
+          },
         });
       }
 
@@ -680,6 +699,45 @@ commerceRouter.post("/checkout", async (request, response) => {
       });
 
       await tx.cart.update({ where: { id: cart.id }, data: { status: "CONVERTED" } });
+
+      // Notify authorised Admins/Super Admins idempotently (IN_APP delivered; EMAIL queued honestly as PENDING_PROVIDER).
+      const formattedTotal = `₹${(totalMinor / 100).toFixed(2)}`;
+      const staffRecipients = await tx.user.findMany({
+        where: {
+          active: true,
+          roles: { some: { role: { code: { in: ["ADMIN", "SUPER_ADMIN"] } } } },
+        },
+        select: { id: true, email: true },
+      });
+      for (const staff of staffRecipients) {
+        await enqueueNotification(tx, {
+          userId: staff.id,
+          recipient: staff.email,
+          template: "order_placed_admin",
+          channel: "IN_APP",
+          vars: {
+            orderNumber: createdOrder.orderNumber,
+            total: formattedTotal,
+            paymentMethod: data.paymentMethod,
+            paymentStatus: "PENDING",
+          },
+          idempotencyKey: `order-admin:${createdOrder.id}:${staff.id}:IN_APP`,
+        });
+        await enqueueNotification(tx, {
+          userId: staff.id,
+          recipient: staff.email,
+          template: "order_placed_admin",
+          channel: "EMAIL",
+          vars: {
+            orderNumber: createdOrder.orderNumber,
+            total: formattedTotal,
+            paymentMethod: data.paymentMethod,
+            paymentStatus: "PENDING",
+          },
+          idempotencyKey: `order-admin:${createdOrder.id}:${staff.id}:EMAIL`,
+        });
+      }
+
       return { replayed: false, order: { ...createdOrder, paymentIntent: intent } };
     },
     { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },

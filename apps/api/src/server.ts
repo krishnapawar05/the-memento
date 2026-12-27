@@ -29,6 +29,9 @@ import { marketingManagement } from "./modules/marketing/management-router.js";
 import { adminConsoleRouter, adminPublicRouter } from "./modules/admin/router.js";
 import { notificationsManagementRouter, notificationsPublicRouter } from "./modules/notifications/router.js";
 import { analyticsRouter } from "./modules/analytics/router.js";
+import { getRuntimeEnvironment } from "./config/env.js";
+import { runMaintenancePass, startMaintenanceScheduler } from "./jobs/maintenance.js";
+import { requireCsrf, requirePermission } from "./modules/access/staff-session.js";
 import { db } from "./db.js";
 import { handleApiError } from "./http/errors.js";
 
@@ -43,21 +46,43 @@ if (process.env.TRUST_PROXY !== undefined) {
 } else if (process.env.RAILWAY_ENVIRONMENT_ID || process.env.NODE_ENV === "production" || process.env.NODE_ENV === "preview") {
   app.set("trust proxy", 1);
 }
+const ga4Enabled = Boolean(process.env.VITE_GA4_MEASUREMENT_ID && /^G-[A-Z0-9]+$/i.test(process.env.VITE_GA4_MEASUREMENT_ID));
 app.use(helmet({
   strictTransportSecurity: process.env.NODE_ENV === "production" ? undefined : false,
+  referrerPolicy: { policy: "strict-origin-when-cross-origin" },
   contentSecurityPolicy: {
     directives: {
-      scriptSrc: ["'self'"],
+      scriptSrc: ga4Enabled ? ["'self'", "https://www.googletagmanager.com"] : ["'self'"],
+      connectSrc: ga4Enabled ? ["'self'", "https://*.google-analytics.com", "https://*.analytics.google.com"] : ["'self'"],
       fontSrc: ["'self'"],
-      imgSrc: ["'self'"],
+      imgSrc: ["'self'", "blob:"],
       mediaSrc: ["'self'"],
       objectSrc: ["'none'"],
+      baseUri: ["'self'"],
+      formAction: ["'self'"],
+      frameAncestors: ["'none'"],
       upgradeInsecureRequests: process.env.NODE_ENV === "production" ? [] : null,
     },
   },
 }));
+app.use((_request, response, next) => {
+  response.set("Permissions-Policy", "camera=(), microphone=(), geolocation=(), payment=()");
+  next();
+});
 app.get("/api/v1/health/live", (_request, response) => {
   response.json({ status: "ok" });
+});
+// Lightweight PII-free API request logger (excludes query strings, bodies, headers and cookies).
+app.use("/api", (request, response, next) => {
+  const startedAt = Date.now();
+  response.on("finish", () => {
+    if (request.path === "/v1/health/live" || request.path === "/v1/health/ready") return;
+    const ms = Date.now() - startedAt;
+    if (process.env.NODE_ENV !== "test") {
+      console.info("%s %s %d %dms", request.method, request.baseUrl + request.path, response.statusCode, ms);
+    }
+  });
+  next();
 });
 app.get("/api/v1/health/ready", async (_request, response) => {
   try {
@@ -87,6 +112,20 @@ app.use("/api/v1/uploads", express.json({ limit: "12mb" }));
 app.use("/api/v1/customisations", express.json({ limit: "32kb" }));
 app.use("/api/v1", express.json({ limit: "32kb" }), catalogueCustomer, commerceRouter, bookingsRouter, studioRouter, privateGalleryRouter, feedbackRouter, supportRouter, rewardsRouter, marketingRouter, adminPublicRouter, notificationsPublicRouter);
 app.use("/api/v1/admin", express.json({ limit: "32kb" }), adminOverviewRouter, photographyManagement, catalogueManagement, commerceManagement, bookingsManagement, studioManagement, privateGalleryManagement, feedbackManagement, supportManagement, rewardsManagement, marketingManagement, adminConsoleRouter, notificationsManagementRouter, analyticsRouter);
+app.post("/api/v1/admin/jobs/run-maintenance", async (request, response, next) => {
+  try {
+    const actor = await requirePermission(request, "settings.operational");
+    requireCsrf(request, actor, process.env.NODE_ENV === "production");
+    const summary = await runMaintenancePass();
+    if (!summary) {
+      response.status(409).json({ error: { code: "JOB_BUSY", message: "Maintenance pass is already running." } });
+      return;
+    }
+    response.json(summary);
+  } catch (error) {
+    next(error);
+  }
+});
 app.use("/api/v1/super-admin", express.json({ limit: "16kb" }), superAdminRouter, superAdminGovernanceRouter);
 app.use("/api/v1", photographyPublic, cataloguePublic);
 app.use("/api", handleApiError);
@@ -95,24 +134,75 @@ app.use("/api", (_request, response) => {
 });
 
 if (existsSync(webEntry)) {
-  app.use(express.static(webDirectory, { index: false }));
+  app.use(express.static(webDirectory, {
+    index: false,
+    setHeaders: (response, filePath) => {
+      const normalized = filePath.replace(/\\/g, "/");
+      if (normalized.includes("/assets/")) {
+        response.setHeader("Cache-Control", "public, max-age=31536000, immutable");
+      } else if (normalized.includes("/images/") || normalized.endsWith("/favicon.svg")) {
+        response.setHeader("Cache-Control", "public, max-age=604800, stale-while-revalidate=86400");
+      } else if (normalized.endsWith(".html")) {
+        response.setHeader("Cache-Control", "no-cache");
+      } else {
+        response.setHeader("Cache-Control", "public, max-age=3600");
+      }
+    },
+  }));
+  const PRIVATE_ROBOTS_PREFIXES = [
+    "/account",
+    "/admin",
+    "/super-admin",
+    "/login",
+    "/register",
+    "/forgot-password",
+    "/reset-password",
+    "/verify-email",
+    "/cart",
+    "/checkout",
+    "/payment",
+    "/gallery/share",
+  ];
   app.get("/{*path}", (request, response, next) => {
     if (!request.accepts("html") || /\.[^/]+$/.test(request.path)) {
       next();
       return;
     }
-    response.set("X-Robots-Tag", "noindex").sendFile(webEntry);
+    response.set("Cache-Control", "no-cache");
+    const isPrivatePath = PRIVATE_ROBOTS_PREFIXES.some(
+      (prefix) => request.path === prefix || request.path.startsWith(`${prefix}/`),
+    );
+    if (process.env.NODE_ENV !== "production" || isPrivatePath) {
+      response.set("X-Robots-Tag", "noindex");
+    }
+    response.sendFile(webEntry);
   });
 }
 
-const port = Number(process.env.PORT ?? 3000);
-const host = process.env.HOST ?? (process.env.RAILWAY_ENVIRONMENT_ID ? "0.0.0.0" : "127.0.0.1");
-const server = app.listen(port, host, () => console.info("THE MEMENTO API listening on %s:%d", host, port));
+const runtimeEnv = getRuntimeEnvironment();
+const port = runtimeEnv.port;
+const host = runtimeEnv.host;
+const server = app.listen(port, host, () =>
+  console.info(
+    "THE MEMENTO API listening on %s:%d (env=%s storage=%s razorpay=%s ai=%s email=%s whatsapp=%s)",
+    host,
+    port,
+    runtimeEnv.nodeEnv,
+    runtimeEnv.storageBackend,
+    runtimeEnv.razorpayConfigured ? "configured" : "pending",
+    runtimeEnv.aiProvider,
+    runtimeEnv.emailConfigured ? "configured" : "pending",
+    runtimeEnv.whatsappConfigured ? "configured" : "pending",
+  ),
+);
+
+const stopMaintenanceScheduler = startMaintenanceScheduler();
 
 let shuttingDown = false;
 function shutdown(signal: NodeJS.Signals) {
   if (shuttingDown) return;
   shuttingDown = true;
+  stopMaintenanceScheduler();
   console.info("Received %s, shutting down gracefully...", signal);
   const timer = setTimeout(() => {
     console.error("Forced exit after shutdown timeout.");

@@ -2,6 +2,7 @@ export type NotificationTemplateKey =
   | "account_verification"
   | "password_reset"
   | "order_confirmation"
+  | "order_placed_admin"
   | "payment_confirmed"
   | "payment_failed"
   | "order_status_changed"
@@ -29,6 +30,12 @@ export function renderNotificationTemplate(
       return { subject: "Reset your THE MEMENTO password", body: `A password reset was requested for your account. Ignore this message if it was not you.`, isMarketing: false };
     case "order_confirmation":
       return { subject: `Order ${s("orderNumber")} confirmed`, body: `Thank you for your order ${s("orderNumber")}. Total: ${s("total")}.`, isMarketing: false };
+    case "order_placed_admin":
+      return {
+        subject: `New order ${s("orderNumber")} (${s("paymentMethod")})`,
+        body: `Order ${s("orderNumber")} placed for ${s("total")} using ${s("paymentMethod")}. Payment status: ${s("paymentStatus")}.`,
+        isMarketing: false,
+      };
     case "payment_confirmed":
       return { subject: `Payment verified for ${s("orderNumber")}`, body: `Your payment of ${s("amount")} has been verified server-side.`, isMarketing: false };
     case "payment_failed":
@@ -60,6 +67,7 @@ export const ALL_TEMPLATES: NotificationTemplateKey[] = [
   "account_verification",
   "password_reset",
   "order_confirmation",
+  "order_placed_admin",
   "payment_confirmed",
   "payment_failed",
   "order_status_changed",

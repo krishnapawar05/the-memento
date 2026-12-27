@@ -75,3 +75,7 @@
   .photo-lightbox-image { height: min(57dvh, 33rem); }
   .about-grid { grid-template-columns: 1fr; }
 }
+
+
+.package-link { display:flex; align-items:center; flex-wrap:wrap; justify-content:space-between; gap:5px 12px; margin-top:12px; padding-block:10px; border-top:1px solid var(--border); min-height:44px; font-size:13px; }
+.package-link:hover { text-decoration:underline; }

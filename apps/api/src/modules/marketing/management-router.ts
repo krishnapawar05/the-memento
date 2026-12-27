@@ -46,7 +46,13 @@ const offerCreateSchema = z
     couponCode: z.string().trim().min(3).max(32).regex(/^[A-Za-z0-9_-]+$/).optional(),
     reason: reasonSchema,
   })
-  .strict();
+  .strict()
+  .refine((v) => v.type !== "PERCENTAGE" || v.value <= 100, {
+    message: "Percentage discount cannot exceed 100%.",
+  })
+  .refine((v) => new Date(v.endsAt) > new Date(v.startsAt), {
+    message: "Offer end time must be after start time.",
+  });
 
 marketingManagement.get("/offers", async (request, response) => {
   await requirePermission(request, "marketing.manage");
@@ -107,6 +113,10 @@ marketingManagement.patch("/offers/:id", async (request, response) => {
       active: z.boolean().optional(),
       allowCoinStacking: z.boolean().optional(),
       isFlashSale: z.boolean().optional(),
+      minSubtotalMinor: z.number().int().min(0).max(50_000_000).optional(),
+      maxDiscountMinor: z.number().int().min(1).max(50_000_000).nullable().optional(),
+      usageLimit: z.number().int().min(1).max(1_000_000).nullable().optional(),
+      perUserLimit: z.number().int().min(1).max(1000).nullable().optional(),
       startsAt: z.string().datetime().optional(),
       endsAt: z.string().datetime().optional(),
       reason: reasonSchema,

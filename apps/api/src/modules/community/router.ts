@@ -149,8 +149,38 @@ feedbackRouter.post("/reviews/service/:serviceSlug", async (request, response) =
 // --- Admin Moderation ---
 feedbackManagement.get("/feedback", async (request, response) => {
   await requirePermission(request, "feedback.moderate");
-  const items = await db.feedback.findMany({ orderBy: { createdAt: "desc" }, take: 50 });
+  const query = z
+    .object({
+      status: z.enum(["PENDING", "APPROVED", "REJECTED", "HIDDEN"]).optional(),
+      kind: z.enum(["FEEDBACK", "SUGGESTION", "COMPLAINT", "TESTIMONIAL"]).optional(),
+    })
+    .parse(request.query);
+  const items = await db.feedback.findMany({
+    where: {
+      ...(query.status ? { status: query.status } : {}),
+      ...(query.kind ? { kind: query.kind } : {}),
+    },
+    orderBy: { createdAt: "desc" },
+    take: 100,
+  });
   response.json({ items });
+});
+
+feedbackManagement.get("/reviews", async (request, response) => {
+  await requirePermission(request, "feedback.moderate");
+  const [productReviews, serviceReviews] = await Promise.all([
+    db.productReview.findMany({
+      orderBy: { createdAt: "desc" },
+      take: 50,
+      include: { product: { select: { name: true, slug: true } } },
+    }),
+    db.serviceReview.findMany({
+      orderBy: { id: "desc" },
+      take: 50,
+      include: { service: { select: { title: true, slug: true } } },
+    }),
+  ]);
+  response.json({ productReviews, serviceReviews });
 });
 
 feedbackManagement.post("/feedback/:id/moderate", async (request, response) => {

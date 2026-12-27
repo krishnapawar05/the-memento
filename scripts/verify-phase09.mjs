@@ -252,7 +252,95 @@ async function verifyBackend() {
   });
   assert.ok(auditCount >= 5, `Expected >= 5 rewards audit rows, got ${auditCount}`);
 
-  console.info("Phase 09 backend ledger, expiry, RBAC, Watch & Earn, 5 games, race debit, checkout redemption/reversal, review reward & audit passed.");
+  // 8. Section 7 extended checks: status, filtered pagination, playbackToken, expired session, disabled-game, report, CSV, FEFO expiry
+  const statusRes = await api("/me/rewards/status", 200, { cookies: custLogin.cookies });
+  assert.equal(statusRes.payload.videosUsedToday, 1);
+  assert.equal(statusRes.payload.gamesUsedToday, 5);
+  assert.equal(statusRes.payload.checkin.checkedInToday, true);
+  assert.ok(statusRes.payload.checkin.streak >= 1);
+
+  const filteredCoins = await api("/me/coins?type=EARN_VIDEO&direction=CREDIT&page=1&limit=5", 200, { cookies: custLogin.cookies });
+  assert.ok(filteredCoins.payload.pagination.total >= 1);
+  assert.ok(filteredCoins.payload.transactions.every((t) => t.type === "EARN_VIDEO" && t.direction === "CREDIT"));
+
+  // Invalid playbackToken must fail
+  const vid2 = await api("/admin/rewards/videos", 201, {
+    method: "POST", cookies: adminLogin.cookies, csrf: adminLogin.cookies.memento_csrf,
+    body: { slug: "studio-film-p9-tok", title: "Token Check Film", description: "Verifies playback token binding.", videoUrl: "/videos/sample.mp4", durationSeconds: 5, minWatchRatioBps: 9000, rewardCoins: 10, dailyCapPerUser: 1, active: true, fixture: true, reason: "Test playback token check" },
+  });
+  const startedVid2 = await api(`/rewards/videos/${vid2.payload.id}/start`, 201, { method: "POST", cookies: custLogin.cookies, csrf: custLogin.cookies.memento_csrf });
+  await api(`/rewards/videos/sessions/${startedVid2.payload.sessionId}/progress`, 403, {
+    method: "POST", cookies: custLogin.cookies, csrf: custLogin.cookies.memento_csrf,
+    body: { deltaSeconds: 2, playbackToken: "wrong_token_123456" },
+  });
+  // Pause campaign via PATCH
+  const pausedVid2 = await api(`/admin/rewards/videos/${vid2.payload.id}`, 200, {
+    method: "PATCH", cookies: adminLogin.cookies, csrf: adminLogin.cookies.memento_csrf,
+    body: { active: false, reason: "Pause test campaign" },
+  });
+  assert.equal(pausedVid2.payload.active, false);
+
+  // Admin wallet list, report JSON & CSV export (blocked for customers)
+  await api("/admin/rewards/report", 403, { cookies: custLogin.cookies });
+  const walletList = await api("/admin/rewards/wallets?page=1&limit=10", 200, { cookies: adminLogin.cookies });
+  assert.ok(walletList.payload.items.length >= 1);
+  const report = await api("/admin/rewards/report?page=1&limit=10", 200, { cookies: adminLogin.cookies });
+  assert.ok(report.payload.summary.outstandingCoins >= 0);
+  assert.ok(report.payload.breakdown.length >= 1);
+  const csvResp = await fetch(`${origin}/api/v1/admin/rewards/report?format=csv`, {
+    headers: { cookie: cookieHeader(adminLogin.cookies) },
+  });
+  assert.equal(csvResp.status, 200);
+  const csvText = await csvResp.text();
+  assert.ok(csvText.includes("Timestamp") && csvText.includes("EARN_VIDEO"), "CSV export should include header and rows");
+
+  // Expired game session & disabled game mid-flight checks on a fresh customer
+  const cust2Email = "cust2.p9@example.test";
+  const cust2Password = "Cust2" + randomBytes(8).toString("hex") + "7";
+  await api("/auth/register", 202, { method: "POST", body: { displayName: "Aarav Test", email: cust2Email, password: cust2Password } });
+  const cust2Login = await api("/auth/login", 200, { method: "POST", body: { email: cust2Email, password: cust2Password } });
+  const cust2User = await db.user.findUniqueOrThrow({ where: { email: cust2Email } });
+
+  const expSpin = await api("/rewards/games/SPIN_WHEEL/start", 201, { method: "POST", cookies: cust2Login.cookies, csrf: cust2Login.cookies.memento_csrf });
+  await db.gameSession.update({ where: { id: expSpin.payload.sessionId }, data: { startedAt: new Date(Date.now() - 35 * 60 * 1000) } });
+  await api(`/rewards/games/sessions/${expSpin.payload.sessionId}/complete`, 410, { method: "POST", cookies: cust2Login.cookies, csrf: cust2Login.cookies.memento_csrf, body: {} });
+
+  // FEFO expiry check: earn 40 (old, spent) + earn 60 (future) -> spend 40 -> old credit expires -> balance stays 60!
+  await api(`/admin/rewards/wallets/${cust2User.id}/adjust`, 201, {
+    method: "POST", cookies: adminLogin.cookies, csrf: adminLogin.cookies.memento_csrf,
+    body: { direction: "CREDIT", amount: 40, reason: "Older credit", idempotencyKey: "fefo_old_" + randomBytes(4).toString("hex") },
+  });
+  await api(`/admin/rewards/wallets/${cust2User.id}/adjust`, 201, {
+    method: "POST", cookies: adminLogin.cookies, csrf: adminLogin.cookies.memento_csrf,
+    body: { direction: "CREDIT", amount: 60, reason: "Newer credit", idempotencyKey: "fefo_new_" + randomBytes(4).toString("hex") },
+  });
+  await api(`/admin/rewards/wallets/${cust2User.id}/adjust`, 201, {
+    method: "POST", cookies: adminLogin.cookies, csrf: adminLogin.cookies.memento_csrf,
+    body: { direction: "DEBIT", amount: 40, reason: "Spend oldest first", idempotencyKey: "fefo_deb_" + randomBytes(4).toString("hex") },
+  });
+  const oldTx = await db.coinTransaction.findFirstOrThrow({ where: { userId: cust2User.id, reason: "Older credit" } });
+  await db.coinTransaction.update({ where: { id: oldTx.id }, data: { expiresAt: new Date(Date.now() - 86_400_000) } });
+  const fefoWallet = await api("/me/coins", 200, { cookies: cust2Login.cookies });
+  assert.equal(fefoWallet.payload.wallet.balance, 60, "FEFO expiry must not deduct newer coins when older credit was already spent");
+  assert.equal(fefoWallet.payload.wallet.totalExpired, 0);
+
+  // Disabled game rejected mid-flight
+  const scratch2 = await api("/rewards/games/SCRATCH_CARD/start", 201, { method: "POST", cookies: cust2Login.cookies, csrf: cust2Login.cookies.memento_csrf });
+  await api("/admin/rewards/config", 200, {
+    method: "PUT", cookies: superLogin.cookies, csrf: superLogin.cookies.memento_csrf,
+    body: { activeGames: ["SPIN_WHEEL", "DAILY_CHECKIN", "MEMORY_MATCH", "QUIZ_CHALLENGE"], reason: "Disable scratch card mid-flight" },
+  });
+  await api(`/rewards/games/sessions/${scratch2.payload.sessionId}/complete`, 403, { method: "POST", cookies: cust2Login.cookies, csrf: cust2Login.cookies.memento_csrf, body: {} });
+  // Re-enable all games before browser checks
+  await api("/admin/rewards/config", 200, {
+    method: "PUT", cookies: superLogin.cookies, csrf: superLogin.cookies.memento_csrf,
+    body: { activeGames: ["SPIN_WHEEL", "SCRATCH_CARD", "DAILY_CHECKIN", "MEMORY_MATCH", "QUIZ_CHALLENGE"], reason: "Re-enable games for browser checks" },
+  });
+
+  // Customer wallet isolation check
+  await api(`/admin/rewards/wallets/${custUser.id}`, 403, { cookies: cust2Login.cookies });
+
+  console.info("Phase 09 backend ledger, FEFO expiry, RBAC, Watch & Earn, 5 games, race debit, checkout redemption/reversal, report CSV, review reward & audit passed.");
 }
 
 async function verifyBrowser() {

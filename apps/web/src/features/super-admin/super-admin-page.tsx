@@ -89,33 +89,46 @@ function ActivityPanel() {
   const [actor, setActor] = useState("");
   const [moduleFilter, setModuleFilter] = useState("");
   const [actionFilter, setActionFilter] = useState("");
+  const [fromDate, setFromDate] = useState("");
+  const [toDate, setToDate] = useState("");
+  const [page, setPage] = useState(1);
+  const [total, setTotal] = useState(0);
   const [selected, setSelected] = useState<ActivityRow | null>(null);
   const [revReason, setRevReason] = useState("");
   const [revConfirm, setRevConfirm] = useState(false);
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
+  const pageSize = 25;
 
-  const load = useCallback(() => {
+  const buildFilterQs = useCallback((includePage = false) => {
     const qs = new URLSearchParams();
     if (actor.trim()) qs.set("actor", actor.trim());
     if (moduleFilter) qs.set("module", moduleFilter);
     if (actionFilter.trim()) qs.set("action", actionFilter.trim());
-    apiRequest<{ items: ActivityRow[]; modules: string[] }>(`/super-admin/activity/search?${qs}`)
+    if (fromDate) qs.set("from", new Date(`${fromDate}T00:00:00.000Z`).toISOString());
+    if (toDate) qs.set("to", new Date(`${toDate}T23:59:59.999Z`).toISOString());
+    if (includePage) {
+      qs.set("page", String(page));
+      qs.set("limit", String(pageSize));
+    }
+    return qs;
+  }, [actor, moduleFilter, actionFilter, fromDate, toDate, page]);
+
+  const load = useCallback(() => {
+    const qs = buildFilterQs(true);
+    apiRequest<{ total: number; items: ActivityRow[]; modules: string[] }>(`/super-admin/activity/search?${qs}`)
       .then((res) => {
         setItems(res.items);
+        setTotal(res.total);
         setModules(res.modules);
       })
       .catch((err) => setError(err instanceof ClientApiError ? err.message : "Could not load activity log."));
-  }, [actor, moduleFilter, actionFilter]);
+  }, [buildFilterQs]);
 
   useEffect(() => { load(); }, [load]);
 
   function exportCsv() {
-    const qs = new URLSearchParams();
-    if (actor.trim()) qs.set("actor", actor.trim());
-    if (moduleFilter) qs.set("module", moduleFilter);
-    if (actionFilter.trim()) qs.set("action", actionFilter.trim());
-    window.location.href = `/api/v1/super-admin/activity/export?${qs}`;
+    window.location.href = `/api/v1/super-admin/activity/export?${buildFilterQs(false)}`;
   }
 
   async function reverseSelected(e: FormEvent) {
@@ -145,15 +158,17 @@ function ActivityPanel() {
             <Download size={16} aria-hidden="true" /> Export CSV
           </Button>
         </div>
-        <form className="admin-form-grid" onSubmit={(e) => { e.preventDefault(); load(); }}>
+        <form className="admin-form-grid" onSubmit={(e) => { e.preventDefault(); setPage(1); load(); }}>
           <FormField id="act-actor" label="Search admin name or ID"><Input id="act-actor" value={actor} onChange={(e) => setActor(e.target.value)} /></FormField>
           <FormField id="act-mod" label="Module">
-            <select id="act-mod" className="ui-input" value={moduleFilter} onChange={(e) => setModuleFilter(e.target.value)}>
+            <select id="act-mod" className="ui-input" value={moduleFilter} onChange={(e) => { setModuleFilter(e.target.value); setPage(1); }}>
               <option value="">All modules</option>
               {modules.map((m) => <option key={m} value={m}>{m}</option>)}
             </select>
           </FormField>
           <FormField id="act-action" label="Action"><Input id="act-action" value={actionFilter} onChange={(e) => setActionFilter(e.target.value)} placeholder="e.g. update" /></FormField>
+          <FormField id="act-from" label="From date"><Input id="act-from" type="date" value={fromDate} onChange={(e) => { setFromDate(e.target.value); setPage(1); }} /></FormField>
+          <FormField id="act-to" label="To date"><Input id="act-to" type="date" value={toDate} onChange={(e) => { setToDate(e.target.value); setPage(1); }} /></FormField>
           <Button type="submit" variant="outline">Apply filters</Button>
         </form>
         {error && <Notification tone="error">{error}</Notification>}
@@ -164,6 +179,7 @@ function ActivityPanel() {
         {!items ? <LoadingState label="Loading immutable audit history…" /> : items.length === 0 ? (
           <EmptyState title="No matching activity entries" description="Adjust filters or perform an administrative action." />
         ) : (
+          <>
           <div className="table-scroll" tabIndex={0} role="region" aria-label="Admin activity log table">
             <table className="audit-table">
               <thead><tr><th>When</th><th>Admin</th><th>Action</th><th>Module</th><th>Reason</th><th>IP</th><th>Inspect</th></tr></thead>
@@ -186,6 +202,16 @@ function ActivityPanel() {
               </tbody>
             </table>
           </div>
+          {total > pageSize && (
+            <div className="admin-toolbar">
+              <span className="sample-note">Page {page} of {Math.max(1, Math.ceil(total / pageSize))} ({total} records)</span>
+              <div className="admin-inline-actions">
+                <Button type="button" variant="outline" disabled={page <= 1} onClick={() => setPage((p) => Math.max(1, p - 1))}>Previous</Button>
+                <Button type="button" variant="outline" disabled={page * pageSize >= total} onClick={() => setPage((p) => p + 1)}>Next</Button>
+              </div>
+            </div>
+          )}
+          </>
         )}
       </Card>
 
@@ -292,6 +318,17 @@ function AdminsPanel() {
   const [reason, setReason] = useState("");
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
+  const [historyFor, setHistoryFor] = useState<{ name: string; items: ActivityRow[] } | null>(null);
+
+  async function viewHistory(u: AdminUser) {
+    setError("");
+    try {
+      const res = await apiRequest<{ items: ActivityRow[] }>(`/super-admin/admins/${u.id}/activity`);
+      setHistoryFor({ name: u.displayName, items: res.items });
+    } catch (err) {
+      setError(err instanceof ClientApiError ? err.message : "Could not load admin activity.");
+    }
+  }
 
   const load = useCallback(() => {
     apiRequest<{ items: AdminUser[] }>("/super-admin/admins")
@@ -372,6 +409,7 @@ function AdminsPanel() {
                       <td>{u.roles.join(", ")}</td>
                       <td>{u.active ? "Active" : "Inactive"}</td>
                       <td className="admin-inline-actions">
+                        <Button type="button" variant="outline" onClick={() => viewHistory(u)}>Activity</Button>
                         {isSuper ? (
                           <span className="sample-note">Protected</span>
                         ) : (
@@ -389,6 +427,30 @@ function AdminsPanel() {
           </div>
         )}
       </Card>
+
+      <Dialog open={Boolean(historyFor)} onOpenChange={(open) => { if (!open) setHistoryFor(null); }}>
+        <DialogPanel title={historyFor ? `Activity for ${historyFor.name}` : "Admin activity"} description="Recent append-only administrative mutations.">
+          {historyFor && (historyFor.items.length === 0 ? (
+            <EmptyState title="No recorded mutations" description="This account has no activity log entries yet." />
+          ) : (
+            <div className="table-scroll" tabIndex={0} role="region" aria-label="Per-admin activity history">
+              <table className="audit-table">
+                <thead><tr><th>When</th><th>Action</th><th>Module</th><th>Reason</th></tr></thead>
+                <tbody>
+                  {historyFor.items.map((r) => (
+                    <tr key={r.id}>
+                      <td>{new Date(r.createdAt).toLocaleString("en-IN")}</td>
+                      <td>{r.action}</td>
+                      <td>{r.module}</td>
+                      <td>{r.reason}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          ))}
+        </DialogPanel>
+      </Dialog>
     </div>
   );
 }

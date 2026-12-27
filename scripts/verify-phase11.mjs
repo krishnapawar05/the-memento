@@ -159,7 +159,7 @@ async function verifyBackend() {
   });
 
   const summary = await api("/admin/dashboard/summary", 200, { cookies: adminLogin.cookies });
-  assert.equal(summary.payload.metrics.totalProducts, 12);
+  assert.equal(summary.payload.metrics.totalProducts, 50);
   assert.ok(summary.payload.metrics.totalCustomers >= 1);
 
   const analytics = await api("/admin/analytics/summary", 200, { cookies: adminLogin.cookies });

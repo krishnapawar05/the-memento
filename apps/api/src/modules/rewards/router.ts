@@ -18,8 +18,28 @@ rewardsRouter.use((_request, response, next) => {
 const uuidSchema = z.string().uuid();
 const gameTypeSchema = z.enum(ALL_GAMES);
 
+const GAME_SESSION_TTL_MS = 30 * 60 * 1000;
+
 function startOfUtcDay(now = new Date()) {
   return new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
+}
+
+function dayKeyUtc(date: Date) {
+  return `${date.getUTCFullYear()}-${String(date.getUTCMonth() + 1).padStart(2, "0")}-${String(date.getUTCDate()).padStart(2, "0")}`;
+}
+
+function computeCheckinStreak(dates: Date[]) {
+  const days = new Set(dates.map(dayKeyUtc));
+  let streak = 0;
+  const cursor = startOfUtcDay();
+  if (!days.has(dayKeyUtc(cursor))) {
+    cursor.setUTCDate(cursor.getUTCDate() - 1);
+  }
+  while (days.has(dayKeyUtc(cursor))) {
+    streak += 1;
+    cursor.setUTCDate(cursor.getUTCDate() - 1);
+  }
+  return { streak, checkedInToday: days.has(dayKeyUtc(new Date())), recentDays: [...days].sort().reverse().slice(0, 7) };
 }
 
 rewardsRouter.get("/rewards/overview", async (_request, response) => {
@@ -65,18 +85,49 @@ rewardsRouter.get("/rewards/overview", async (_request, response) => {
   });
 });
 
+const coinTxFilterTypes = [
+  "EARN_PURCHASE",
+  "EARN_VIDEO",
+  "EARN_GAME",
+  "EARN_REVIEW",
+  "EARN_CAMPAIGN",
+  "EARN_REFERRAL",
+  "ADMIN_CREDIT",
+  "ADMIN_DEBIT",
+  "RESERVE_ORDER",
+  "REDEEM_ORDER",
+  "REVERSE_ORDER",
+  "EXPIRE",
+] as const;
+
 rewardsRouter.get("/me/coins", async (request, response) => {
   const session = await requireAuth(request);
+  const query = z
+    .object({
+      type: z.enum(coinTxFilterTypes).optional(),
+      direction: z.enum(["CREDIT", "DEBIT"]).optional(),
+      page: z.coerce.number().int().min(1).default(1),
+      limit: z.coerce.number().int().min(1).max(100).default(25),
+    })
+    .parse(request.query);
+
+  const txWhere: Prisma.CoinTransactionWhereInput = {
+    userId: session.actorId,
+    ...(query.type ? { type: query.type } : {}),
+    ...(query.direction ? { direction: query.direction } : {}),
+  };
+
   const result = await db.$transaction(
     async (tx) => {
       await expireDueCoins(tx, session.actorId);
-      const [wallet, config, transactions] = await Promise.all([
+      const [wallet, config, transactions, total] = await Promise.all([
         getOrCreateWallet(tx, session.actorId),
         getRewardConfig(tx),
         tx.coinTransaction.findMany({
-          where: { userId: session.actorId },
+          where: txWhere,
           orderBy: { createdAt: "desc" },
-          take: 100,
+          skip: (query.page - 1) * query.limit,
+          take: query.limit,
           select: {
             id: true,
             type: true,
@@ -90,8 +141,9 @@ rewardsRouter.get("/me/coins", async (request, response) => {
             createdAt: true,
           },
         }),
+        tx.coinTransaction.count({ where: txWhere }),
       ]);
-      return { wallet, config, transactions };
+      return { wallet, config, transactions, total };
     },
     { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
   );
@@ -112,6 +164,64 @@ rewardsRouter.get("/me/coins", async (request, response) => {
       isFixtureDefault: result.config.isFixtureDefault,
     },
     transactions: result.transactions,
+    pagination: {
+      page: query.page,
+      limit: query.limit,
+      total: result.total,
+      pages: Math.max(1, Math.ceil(result.total / query.limit)),
+    },
+  });
+});
+
+rewardsRouter.get("/me/rewards/status", async (request, response) => {
+  const session = await requireAuth(request);
+  const dayStart = startOfUtcDay();
+  const thirtyDaysAgo = new Date(Date.now() - 30 * 86_400_000);
+  const [config, videoTodayRows, gameTodayRows, checkinRows] = await Promise.all([
+    db.$transaction((tx) => getRewardConfig(tx)),
+    db.videoWatchSession.findMany({
+      where: { userId: session.actorId, status: "REWARDED", rewardedAt: { gte: dayStart } },
+      select: { campaignId: true },
+    }),
+    db.gameSession.findMany({
+      where: { userId: session.actorId, status: "COMPLETED", completedAt: { gte: dayStart } },
+      select: { gameType: true },
+    }),
+    db.gameSession.findMany({
+      where: {
+        userId: session.actorId,
+        gameType: "DAILY_CHECKIN",
+        status: "COMPLETED",
+        completedAt: { gte: thirtyDaysAgo },
+      },
+      select: { completedAt: true },
+      orderBy: { completedAt: "desc" },
+      take: 30,
+    }),
+  ]);
+
+  const videoClaimCountById: Record<string, number> = {};
+  for (const row of videoTodayRows) {
+    videoClaimCountById[row.campaignId] = (videoClaimCountById[row.campaignId] ?? 0) + 1;
+  }
+  const gameClaimCountByType: Record<string, number> = {};
+  for (const row of gameTodayRows) {
+    gameClaimCountByType[row.gameType] = (gameClaimCountByType[row.gameType] ?? 0) + 1;
+  }
+
+  response.json({
+    timezone: "UTC",
+    videosUsedToday: videoTodayRows.length,
+    dailyVideoLimit: config.dailyVideoLimit,
+    videosRemainingToday: Math.max(0, config.dailyVideoLimit - videoTodayRows.length),
+    videoClaimCountById,
+    gamesUsedToday: gameTodayRows.length,
+    dailyGameLimit: config.dailyGameLimit,
+    gamesRemainingToday: Math.max(0, config.dailyGameLimit - gameTodayRows.length),
+    gameClaimCountByType,
+    checkin: computeCheckinStreak(
+      checkinRows.map((r) => r.completedAt).filter((d): d is Date => d !== null),
+    ),
   });
 });
 
@@ -181,13 +291,22 @@ rewardsRouter.post("/rewards/videos/sessions/:sessionId/progress", async (reques
   const session = await requireAuth(request);
   requireCsrf(request, session);
   const sessionId = uuidSchema.parse(request.params.sessionId);
-  const { deltaSeconds } = z.object({ deltaSeconds: z.number().int().min(1).max(30) }).strict().parse(request.body);
+  const { deltaSeconds, playbackToken } = z
+    .object({
+      deltaSeconds: z.number().int().min(1).max(30),
+      playbackToken: z.string().min(8).max(120).optional(),
+    })
+    .strict()
+    .parse(request.body);
 
   const updated = await db.$transaction(async (tx) => {
     const watch = found(
       await tx.videoWatchSession.findFirst({ where: { id: sessionId, userId: session.actorId }, include: { campaign: true } }),
       "Watch session not found.",
     );
+    if (playbackToken && watch.playbackToken !== playbackToken) {
+      throw new ApiError(403, "INVALID_PLAYBACK_TOKEN", "Playback token does not match this session.");
+    }
     if (watch.status === "REWARDED") return watch;
 
     const now = new Date();
@@ -348,11 +467,30 @@ rewardsRouter.post("/rewards/games/sessions/:sessionId/complete", async (request
         throw new ApiError(409, "GAME_ALREADY_CLAIMED", "This game session has already been completed.");
       }
 
+      if (Date.now() - game.startedAt.getTime() > GAME_SESSION_TTL_MS) {
+        await tx.gameSession.update({ where: { id: game.id }, data: { status: "EXPIRED" } });
+        throw new ApiError(410, "GAME_SESSION_EXPIRED", "This game session has expired. Start a new session to play.");
+      }
+
+      const config = await getRewardConfig(tx);
+      const activeGames = Array.isArray(config.activeGames) ? (config.activeGames as string[]) : [];
+      if (!activeGames.includes(game.gameType)) {
+        throw new ApiError(403, "GAME_DISABLED", "This game is currently inactive.");
+      }
+
       const dayStart = startOfUtcDay();
       const def = GAME_DEFINITIONS.find((g) => g.gameType === game.gameType)!;
-      const doneToday = await tx.gameSession.count({
-        where: { userId: session.actorId, gameType: game.gameType, status: "COMPLETED", completedAt: { gte: dayStart } },
-      });
+      const [globalToday, doneToday] = await Promise.all([
+        tx.gameSession.count({
+          where: { userId: session.actorId, status: "COMPLETED", completedAt: { gte: dayStart } },
+        }),
+        tx.gameSession.count({
+          where: { userId: session.actorId, gameType: game.gameType, status: "COMPLETED", completedAt: { gte: dayStart } },
+        }),
+      ]);
+      if (globalToday >= config.dailyGameLimit) {
+        throw new ApiError(429, "GAME_DAILY_LIMIT", "Daily game reward limit reached.");
+      }
       if (doneToday >= def.dailyLimit) {
         throw new ApiError(409, "GAME_ALREADY_PLAYED", `You already claimed ${def.title} today.`);
       }
@@ -377,7 +515,6 @@ rewardsRouter.post("/rewards/games/sessions/:sessionId/complete", async (request
 
       let balance: number | null = null;
       if (evaluated.rewardCoins > 0) {
-        const config = await getRewardConfig(tx);
         const expiresAt = new Date(Date.now() + config.coinExpiryDays * 86_400_000);
         const ledger = await applyCoinTransaction(tx, {
           userId: session.actorId,

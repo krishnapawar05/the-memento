@@ -10,6 +10,8 @@
   },
   "scripts": {
     "dev": "node scripts/ensure-local-db.mjs && concurrently -k -n api,web \"npm run dev -w @memento/api\" \"npm run dev -w @memento/web\"",
+    "demo:enable": "npm run db:start && npm run demo -w @memento/api",
+    "demo:disable": "npm run db:start && npm run demo -w @memento/api -- --disable",
     "dev:web": "npm run dev -w @memento/web",
     "start": "node scripts/ensure-local-db.mjs && node scripts/railway-predeploy.mjs --if-railway && npm run start -w @memento/api",
     "build": "npm run build --workspaces",

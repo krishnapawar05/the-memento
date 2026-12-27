@@ -130,6 +130,13 @@ function register<T>(
     const data = schema.parse(request.body);
     const row = await db.$transaction(async (tx) => {
       const created = await collection(tx).create({ data });
+      if (resource === "product-variants") {
+        await tx.inventory.upsert({
+          where: { variantId: created.id },
+          update: {},
+          create: { variantId: created.id, onHand: 0, reserved: 0, reorderPoint: 5 },
+        });
+      }
       await recordActivity(
         tx,
         {
