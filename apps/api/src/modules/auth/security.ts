@@ -136,6 +136,18 @@ function normalizeOrigin(value: string | undefined): string | null {
   return trimmed || null;
 }
 
+const LOCAL_DEV_HOSTS = new Set(["127.0.0.1", "localhost", "[::1]"]);
+
+function isLocalDevOrigin(origin: string | null | undefined): origin is string {
+  if (!origin) return false;
+  try {
+    const parsed = new URL(origin);
+    return parsed.protocol === "http:" && LOCAL_DEV_HOSTS.has(parsed.hostname) && parsed.origin === origin;
+  } catch {
+    return false;
+  }
+}
+
 export function allowedOrigins(request: Request): Set<string> {
   const set = new Set<string>();
   const adminOrigin = normalizeOrigin(process.env.MEMENTO_ADMIN_ORIGIN);
@@ -159,8 +171,14 @@ export function allowedOrigins(request: Request): Set<string> {
     const host = request.get("host");
     if (host) {
       set.add(`${request.protocol}://${host}`);
+    }
+    if (!process.env.RENDER) {
       set.add("http://127.0.0.1:5173");
       set.add("http://localhost:5173");
+      const reqOrigin = normalizeOrigin(request.get("origin"));
+      if (isLocalDevOrigin(reqOrigin)) {
+        set.add(reqOrigin);
+      }
     }
   }
   return set;
