@@ -4,7 +4,7 @@ export type RuntimeEnvironment = {
   nodeEnv: string;
   isProduction: boolean;
   isPreview: boolean;
-  isRailway: boolean;
+  isRender: boolean;
   port: number;
   host: string;
   databaseConfigured: boolean;
@@ -29,7 +29,7 @@ export function hasS3Credentials(): boolean {
 
 export function getRuntimeEnvironment(): RuntimeEnvironment {
   const nodeEnv = process.env.NODE_ENV ?? "development";
-  const isRailway = Boolean(process.env.RAILWAY_ENVIRONMENT_ID);
+  const isRender = Boolean(process.env.RENDER);
   const s3CredentialsPresent = hasS3Credentials();
   const aiConfigured = process.env.AI_IMAGE_PROVIDER === "openai" && Boolean(process.env.OPENAI_API_KEY);
 
@@ -37,9 +37,9 @@ export function getRuntimeEnvironment(): RuntimeEnvironment {
     nodeEnv,
     isProduction: nodeEnv === "production",
     isPreview: nodeEnv === "preview",
-    isRailway,
+    isRender,
     port: Number(process.env.PORT ?? 3000),
-    host: process.env.HOST ?? (isRailway ? "0.0.0.0" : "127.0.0.1"),
+    host: process.env.HOST ?? (isRender ? "0.0.0.0" : "127.0.0.1"),
     databaseConfigured: Boolean(process.env.DATABASE_URL),
     showFixtures: process.env.MEMENTO_SHOW_FIXTURES === "true",
     storageBackend: s3CredentialsPresent ? "s3_configured_adapter_pending" : "local_filesystem",

@@ -6,7 +6,7 @@ import { defineConfig, loadEnv } from "vite";
 export default defineConfig(({ command, mode }) => ({
   define: {
     __LOCAL_DEMO_PASSWORD__: command === "serve" && mode === "development" &&
-      !process.env.RAILWAY_ENVIRONMENT_ID && !process.env.MEMENTO_API_ORIGIN
+      !process.env.RENDER && !process.env.MEMENTO_API_ORIGIN
       ? JSON.stringify(loadEnv(mode, process.cwd(), "LOCAL_DEMO_").LOCAL_DEMO_PASSWORD) ?? "undefined"
       : "undefined",
   },

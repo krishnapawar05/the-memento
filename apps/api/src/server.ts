@@ -43,7 +43,7 @@ app.disable("x-powered-by");
 if (process.env.TRUST_PROXY !== undefined) {
   const parsed = Number(process.env.TRUST_PROXY);
   app.set("trust proxy", Number.isInteger(parsed) && parsed >= 0 ? parsed : process.env.TRUST_PROXY === "true" ? 1 : false);
-} else if (process.env.RAILWAY_ENVIRONMENT_ID || process.env.NODE_ENV === "production" || process.env.NODE_ENV === "preview") {
+} else if (process.env.RENDER || process.env.NODE_ENV === "production" || process.env.NODE_ENV === "preview") {
   app.set("trust proxy", 1);
 }
 const ga4Enabled = Boolean(process.env.VITE_GA4_MEASUREMENT_ID && /^G-[A-Z0-9]+$/i.test(process.env.VITE_GA4_MEASUREMENT_ID));

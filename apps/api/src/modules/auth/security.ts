@@ -93,7 +93,7 @@ export function readCookie(request: Request, name: string): string | undefined {
 }
 
 function isSecureCookie(): boolean {
-  return process.env.NODE_ENV === "production";
+  return process.env.NODE_ENV === "production" || Boolean(process.env.RENDER);
 }
 
 export function setAuthCookies(response: Response, sessionToken: string, csrfToken: string, maxAgeMs: number) {
@@ -143,11 +143,15 @@ export function allowedOrigins(request: Request): Set<string> {
   if (adminOrigin) set.add(adminOrigin);
   if (appOrigin) set.add(appOrigin);
 
-  // Fallback for initial single-origin Railway deployments before explicit custom origins are set.
-  if (!adminOrigin && !appOrigin && process.env.RAILWAY_PUBLIC_DOMAIN) {
-    const domain = process.env.RAILWAY_PUBLIC_DOMAIN.trim();
-    if (/^[A-Za-z0-9.-]+$/.test(domain)) {
-      set.add(`https://${domain}`);
+  // Fallback for initial single-origin Render deployments before explicit custom origins are set.
+  if (!adminOrigin && !appOrigin && process.env.RENDER_EXTERNAL_URL) {
+    try {
+      const parsed = new URL(process.env.RENDER_EXTERNAL_URL.trim());
+      if (parsed.protocol === "https:" || parsed.protocol === "http:") {
+        set.add(parsed.origin);
+      }
+    } catch {
+      // Ignore malformed RENDER_EXTERNAL_URL values.
     }
   }
 

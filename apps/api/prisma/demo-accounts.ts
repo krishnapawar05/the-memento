@@ -9,7 +9,7 @@ import { recordSecurityEvent } from "../src/modules/audit/activity.js";
 async function configure() {
   const url = new URL(process.env.DATABASE_URL ?? "");
   if (url.hostname !== "127.0.0.1" || url.port !== "55483" || url.pathname !== "/memento_phase02" ||
-      process.env.RAILWAY_ENVIRONMENT_ID || (process.env.NODE_ENV && process.env.NODE_ENV !== "development")) {
+      process.env.RENDER || (process.env.NODE_ENV && process.env.NODE_ENV !== "development")) {
     throw new Error("Demo accounts require the managed local development database.");
   }
 

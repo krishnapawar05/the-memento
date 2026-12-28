@@ -24,7 +24,7 @@ let inFlight = false;
  * 3. Runs the notification queue honestly (never fakes email/WhatsApp delivery).
  *
  * Uses Serializable transactions and unique idempotency keys so concurrent runs
- * across multiple Railway replicas cannot double-expire coins or duplicate sends.
+ * across multiple Render instances cannot double-expire coins or duplicate sends.
  */
 export async function runMaintenancePass(): Promise<MaintenanceSummary | null> {
   if (inFlight) return null;

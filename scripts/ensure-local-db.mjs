@@ -131,7 +131,7 @@ function startDetachedPgCtl(pgCtl) {
 
 async function main() {
   const mode = process.argv[2] ?? "ensure";
-  if (mode === "ensure" && process.env.RAILWAY_ENVIRONMENT_ID) {
+  if (mode === "ensure" && process.env.RENDER) {
     return;
   }
   const target = readDatabaseTarget();

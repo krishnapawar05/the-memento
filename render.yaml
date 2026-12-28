@@ -1,0 +1,55 @@
+# THE MEMENTO — Render Blueprint (single-origin Node Web Service + PostgreSQL)
+# Deploy: Render Dashboard -> New -> Blueprint -> connect this GitHub repo.
+# Note: Free Web Services sleep after 15 min idle, free Postgres expires after 30 days,
+# and local disk uploads reset on redeploy until a paid Render Disk or S3/R2 is attached.
+# For live B2World production launch, switch NODE_ENV=production, MEMENTO_SHOW_FIXTURES=false,
+# attach a paid PostgreSQL plan + Render Disk (or S3/R2), and set MEMENTO_APP_ORIGIN / MEMENTO_ADMIN_ORIGIN.
+
+databases:
+  - name: the-memento-db
+    databaseName: the_memento
+    user: memento
+    plan: free
+    region: singapore
+    postgresMajorVersion: "16"
+
+services:
+  - type: web
+    name: the-memento
+    runtime: node
+    plan: free
+    region: singapore
+    branch: main
+    autoDeploy: true
+    # --include=dev ensures TypeScript, Vite, Prisma CLI and tsx are available for build & startup migrations.
+    buildCommand: npm ci --include=dev && npm run build
+    # Runs idempotent Prisma migrations (+ non-production fixture seeding) before starting Express.
+    # Running inside startCommand ensures migrations execute on both Free and Paid Render plans.
+    startCommand: npm start
+    healthCheckPath: /api/v1/health/ready
+    envVars:
+      - key: DATABASE_URL
+        fromDatabase:
+          name: the-memento-db
+          property: connectionString
+      - key: NODE_VERSION
+        value: "22.12.0"
+      # Uses "staging" (non-production) so login/signup/cart/orders work AND the 50 sample products
+      # + 12 photography services seed automatically on first deploy. Switch to "production" and
+      # MEMENTO_SHOW_FIXTURES=false before launching live B2World customer traffic.
+      - key: NODE_ENV
+        value: staging
+      - key: HOST
+        value: 0.0.0.0
+      - key: MEMENTO_SHOW_FIXTURES
+        value: "true"
+      - key: MEMENTO_PRIVATE_UPLOAD_DIR
+        value: ./private-uploads
+      - key: MEMENTO_ENABLE_COD
+        value: "true"
+      - key: MEMENTO_TAX_RATE_BPS
+        value: "1200"
+      - key: MEMENTO_BOOKING_ADVANCE_PERCENT
+        value: "30"
+      - key: MEMENTO_BOOKING_HOLD_MINUTES
+        value: "30"

@@ -8,7 +8,7 @@ import { ApiError } from "../http/errors.js";
  * Resolves the configured private upload root directory.
  * Note: S3-compatible SDK adapter (@aws-sdk/client-s3) is pending approved B2World credentials
  * and bucket provisioning; until then files persist on MEMENTO_PRIVATE_UPLOAD_DIR (persistent
- * Railway Volume in staging/production).
+ * Render Disk in staging/production).
  */
 export function privateUploadRoot(): string {
   if (process.env.MEMENTO_PRIVATE_UPLOAD_DIR) {

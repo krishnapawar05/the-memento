@@ -27,7 +27,7 @@ Built for **B2World** *(a unit of BTOW Pvt. Ltd.)*
 10. [Local Development Setup](#10-local-development-setup)
 11. [Environment Variables](#11-environment-variables)
 12. [Testing & Verification](#12-testing--verification)
-13. [Railway Deployment Guide](#13-railway-deployment-guide)
+13. [Render Deployment Guide](#13-render-deployment-guide)
 14. [PRD Status, Integrations & Pending Approvals](#14-prd-status-integrations--pending-approvals)
 15. [Documentation Index](#15-documentation-index)
 
@@ -102,7 +102,7 @@ flowchart LR
 | **Database** | PostgreSQL 16+, Prisma ORM `6.19.x`, 12 versioned SQL migrations, append-only audit triggers, `CHECK` constraints |
 | **Auth & Security** | Scrypt password hashing, `HttpOnly` `SameSite=Lax` session cookies, CSRF double-submit token + `Origin` checks, RBAC, rate limiting |
 | **Testing & Quality** | TypeScript strict typecheck, ESLint 9, Playwright Chromium + `@axe-core/playwright` across 8 viewports |
-| **Hosting Target** | **Railway** (single-origin Node service + managed PostgreSQL + persistent Volume; see [Section 13](#13-railway-deployment-guide)) |
+| **Hosting Target** | **Render** (single-origin Node Web Service + managed PostgreSQL; see [Section 13](#13-render-deployment-guide)) |
 
 ---
 
@@ -153,13 +153,12 @@ flowchart LR
 ├── docs/                                    # Architecture, DB, API, PRD tracker, Phase 01–14 reports
 ├── scripts/
 │   ├── ensure-local-db.mjs                  # Local PostgreSQL auto-start & stale-PID recovery
-│   ├── railway-predeploy.mjs                # Mode-aware Railway migration & preview seeding
+│   ├── predeploy.mjs                        # Mode-aware cloud migration (with retry) & non-prod seeding
 │   ├── check-preview.mjs                    # Preview environment safety guard
 │   ├── verify-store-preview.mjs             # 50-product R2 storefront verification
 │   └── verify-phase01.mjs … verify-phase13.mjs
 ├── .env.example                             # Template (zero real secrets)
-├── railway.json                             # Railway build, pre-deploy, healthcheck & restart config
-└── .railwayignore                           # Excludes local artifacts, PDFs, logs & .env
+├── render.yaml                              # Render Blueprint (Web Service + PostgreSQL 16)
 ```
 
 ---
@@ -295,7 +294,7 @@ erDiagram
 Base path: `/api/v1` — full contracts in [docs/api-specifications.md](docs/api-specifications.md).
 
 - **Health checks:** `GET /api/v1/health/live` (liveness) and `GET /api/v1/health/ready` (DB connectivity + preview seed check).
-- **Sessions & CSRF:** Scrypt password hashing, `HttpOnly` `SameSite=Lax` cookies (`Secure` when `NODE_ENV=production`), CSRF token header validation, and strict `Origin` checks (with trailing-slash normalization and `RAILWAY_PUBLIC_DOMAIN` fallback when explicit origins aren't set yet).
+- **Sessions & CSRF:** Scrypt password hashing, `HttpOnly` `SameSite=Lax` cookies (`Secure` when `NODE_ENV=production` or on Render), CSRF token header validation, and strict `Origin` checks (with trailing-slash normalization and `RENDER_EXTERNAL_URL` fallback when explicit origins aren't set yet).
 - **RBAC:** Database-backed `CUSTOMER`, `ADMIN`, and `SUPER_ADMIN` roles. Public registration always creates `CUSTOMER`. Super Admin accounts are protected (`403 SUPER_ADMIN_PROTECTED`) and privilege escalation is blocked (`403 PRIVILEGE_ESCALATION_BLOCKED`).
 - **Rate limiting:** In-memory sliding buckets on auth, recovery, contact, newsletter, and AI endpoints *(place Redis or edge WAF in front before horizontal scaling)*.
 - **Uploads & Private Media:** Stored outside `apps/web/public/` via `MEMENTO_PRIVATE_UPLOAD_DIR`, validated/re-encoded with `sharp`, served strictly via owner-checked routes with `Cache-Control: private, no-store` and `X-Content-Type-Options: nosniff`.
@@ -350,9 +349,9 @@ See [.env.example](.env.example) for the complete template. Never commit `.env` 
 
 | Group | Variables | Required? |
 | --- | --- | --- |
-| **Core & DB** | `NODE_ENV`, `HOST`, `PORT`, `DATABASE_URL`, `TRUST_PROXY` | Yes (`TRUST_PROXY` auto-set to `1` on Railway/prod/preview) |
-| **Origins & Fixtures** | `MEMENTO_APP_ORIGIN`, `MEMENTO_ADMIN_ORIGIN`, `MEMENTO_SHOW_FIXTURES` | Recommended (fallback to `RAILWAY_PUBLIC_DOMAIN` if unset) |
-| **Private Storage** | `MEMENTO_PRIVATE_UPLOAD_DIR` | Yes in prod (Railway Volume `/data/private-uploads`; S3 pending) |
+| **Core & DB** | `NODE_ENV`, `HOST`, `PORT`, `DATABASE_URL`, `TRUST_PROXY` | Yes (`TRUST_PROXY` auto-set to `1` on Render/prod/preview) |
+| **Origins & Fixtures** | `MEMENTO_APP_ORIGIN`, `MEMENTO_ADMIN_ORIGIN`, `MEMENTO_SHOW_FIXTURES` | Recommended (fallback to `RENDER_EXTERNAL_URL` if unset) |
+| **Private Storage** | `MEMENTO_PRIVATE_UPLOAD_DIR` | Yes in prod (Render Disk `/data/private-uploads`; S3 pending) |
 | **Initial Super Admin** | `SUPER_ADMIN_EMAIL`, `SUPER_ADMIN_NAME`, `SUPER_ADMIN_PASSWORD` | One-time provisioning only — remove afterwards |
 | **Commerce Defaults** | `MEMENTO_TAX_RATE_BPS`, `MEMENTO_ENABLE_COD`, `MEMENTO_BOOKING_ADVANCE_PERCENT`, `MEMENTO_BOOKING_HOLD_MINUTES` | Optional (defaults built in) |
 | **Razorpay (`D07`)** | `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET` | Pending B2World credentials |
@@ -378,16 +377,16 @@ npm run test:phase03   # … through test:phase13
 
 ---
 
-## 13. Railway Deployment Guide
+## 13. Render Deployment Guide
 
-**Railway** is the recommended host for THE MEMENTO (single-origin Express 5 + Vite build, managed PostgreSQL, persistent Volume, native `sharp`, and `12 MB` upload limits without serverless caps). See the full runbook in [docs/deployment-guide.md](docs/deployment-guide.md#7-railway-deployment-runbook-recommended-host).
+**Render** is the recommended host for THE MEMENTO (single-origin Express 5 + Vite build, managed PostgreSQL 16, native `sharp`, `12 MB` upload limits without serverless caps, and automatic background maintenance). See the full runbook in [docs/deployment-guide.md](docs/deployment-guide.md#7-render-deployment-runbook-recommended-host).
 
-1. **App service:** Deploy from repo root using [railway.json](railway.json) (`npm run build`, pre-deploy `node scripts/railway-predeploy.mjs`, start `npm start`, healthcheck `/api/v1/health/ready`, restart `ON_FAILURE`).
-2. **PostgreSQL service:** Add Railway PostgreSQL and link `DATABASE_URL=${{Postgres.DATABASE_URL}}`.
-3. **Persistent Volume:** Mount at `/data/private-uploads` and set `MEMENTO_PRIVATE_UPLOAD_DIR=/data/private-uploads` (keep **1 replica** until S3/R2 storage and Redis rate limiting are added).
-4. **Mode selection:**
-   - **Storefront Preview (read-only):** `NODE_ENV=preview`, `MEMENTO_SHOW_FIXTURES=true` (isolated DB). Pre-deploy validates [scripts/check-preview.mjs](scripts/check-preview.mjs), migrates, and seeds sample fixtures. All non-`GET`/`HEAD` API calls return `403`.
-   - **Production *(requires explicit B2World approval)*:** `NODE_ENV=production`, `MEMENTO_SHOW_FIXTURES=false`, `HOST=0.0.0.0`, `MEMENTO_APP_ORIGIN=https://<domain>`, `MEMENTO_ADMIN_ORIGIN=https://<domain>`. Pre-deploy runs **migrations only**. Provision Super Admin once via `npm run db:provision-super-admin`, then remove `SUPER_ADMIN_*` variables.
+1. **Blueprint deploy:** In Render Dashboard, choose **New → Blueprint**, connect this GitHub repo, and apply [render.yaml](render.yaml). It provisions:
+   - **Web Service (`the-memento`)**: builds with `npm ci --include=dev && npm run build`, runs `npm start` (executes `scripts/predeploy.mjs --if-cloud` to migrate & optionally seed before starting `node dist/server.js`), health check `/api/v1/health/ready`.
+   - **PostgreSQL 16 (`the-memento-db`)**: automatically linked via `DATABASE_URL`.
+2. **Environment modes:**
+   - **Staging (default in `render.yaml`):** `NODE_ENV=staging`, `MEMENTO_SHOW_FIXTURES=true`, `HOST=0.0.0.0`. Full backend (login, signup, cart, bookings, Admin/Super Admin) works AND all 12 photography services + 10 collections + 50 products seed automatically on startup.
+   - **Production *(requires explicit B2World approval)*:** Switch to `NODE_ENV=production`, `MEMENTO_SHOW_FIXTURES=false`, upgrade PostgreSQL to a paid plan (free Render DB expires after 30 days), mount a Render Disk at `/data/private-uploads` (`MEMENTO_PRIVATE_UPLOAD_DIR=/data/private-uploads`) or configure S3/R2, and set `MEMENTO_APP_ORIGIN` / `MEMENTO_ADMIN_ORIGIN`. Provision Super Admin once via `npm run db:provision-super-admin`, then remove `SUPER_ADMIN_*` variables.
 
 ---
 
@@ -424,6 +423,6 @@ All application phases (**00–14**) plus the **R2 50-product storefront revisio
 | [docs/decisions.md](docs/decisions.md) | Open B2World decisions (`D01`–`D16`) |
 | [docs/implementation-plan.md](docs/implementation-plan.md) | Feature-wise roadmap & development approach |
 | [docs/prd-requirement-tracker.md](docs/prd-requirement-tracker.md) | Full PRD requirement traceability matrix |
-| [docs/deployment-guide.md](docs/deployment-guide.md) | Deployment, security, backups & Railway runbook |
+| [docs/deployment-guide.md](docs/deployment-guide.md) | Deployment, security, backups & Render runbook |
 | [docs/storefront-50.md](docs/storefront-50.md) & [docs/storefront-revision.md](docs/storefront-revision.md) | R2 50-product storefront & preview revisions |
 | [docs/phase-01.md](docs/phase-01.md) … [docs/phase-14.md](docs/phase-14.md) | Phase-by-phase implementation & verification reports |

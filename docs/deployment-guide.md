@@ -25,7 +25,7 @@ Copy [`.env.example`](../.env.example) into your hosting secret manager (backend
 | Initial Owner | `SUPER_ADMIN_EMAIL`, `SUPER_ADMIN_NAME`, `SUPER_ADMIN_PASSWORD` | One-time Super Admin provisioning (`npm run db:provision-super-admin`) |
 | Storage | `MEMENTO_PRIVATE_UPLOAD_DIR` / `S3_*` | Private customer uploads & AI designs |
 | Commerce | `MEMENTO_TAX_RATE_BPS`, `MEMENTO_ENABLE_COD`, `MEMENTO_BOOKING_ADVANCE_PERCENT`, `MEMENTO_BOOKING_HOLD_MINUTES` | Server-authoritative GST, COD & booking defaults |
-| Proxy & Runtime | `TRUST_PROXY` | Optional hop count (auto-set to `1` on Railway / `production` / `preview`) |
+| Proxy & Runtime | `TRUST_PROXY` | Optional hop count (auto-set to `1` on Render / `production` / `preview`) |
 | Razorpay (`D07`) | `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET` | Payment creation, verification & raw-body HMAC webhooks |
 | AI Studio (`D10`) | `AI_IMAGE_PROVIDER=openai`, `OPENAI_API_KEY` | Live text-to-image / image editing |
 | Messaging (`D13`) | `RESEND_API_KEY` or `SMTP_*`, `WHATSAPP_API_TOKEN`, `WHATSAPP_PHONE_NUMBER_ID` | Email & WhatsApp outbound delivery |
@@ -77,21 +77,26 @@ Subscribe to `payment.captured`, `payment.failed`, and `refund.processed`. The A
 - **Rate limiting:** current in-memory limiter protects single-instance deployments; place Redis or edge WAF rate limiting in front of multi-instance production scaling.
 - **Monitoring:** alert on non-2xx spikes on `/api/v1/health/live`, webhook verification failures, and `NotificationDelivery` retry backlog.
 
-## 7. Railway Deployment Runbook (Recommended Host)
+## 7. Render Deployment Runbook (Recommended Host)
 
-THE MEMENTO is configured as a single-origin Railway service via [`railway.json`](../railway.json), [`.railwayignore`](../.railwayignore), and [`scripts/railway-predeploy.mjs`](../scripts/railway-predeploy.mjs).
+THE MEMENTO is configured as a single-origin Render Blueprint via [`render.yaml`](../render.yaml) and [`scripts/predeploy.mjs`](../scripts/predeploy.mjs).
 
-### Services to create in one Railway project
-1. **App service** (this repository root — Railway runs `npm run build`, pre-deploy `node scripts/railway-predeploy.mjs`, start `npm start`, health check `/api/v1/health/ready`).
-2. **PostgreSQL service** (Railway managed Postgres plugin) — link `DATABASE_URL=${{Postgres.DATABASE_URL}}` to the app service.
-3. **Persistent Volume** mounted at `/data/private-uploads` (required until the S3-compatible storage adapter is implemented) and set `MEMENTO_PRIVATE_UPLOAD_DIR=/data/private-uploads`.
+### Services created by `render.yaml`
+1. **Web Service (`the-memento`)** — runs `npm ci --include=dev && npm run build`, starts with `npm start` (runs `node scripts/predeploy.mjs --if-cloud` to apply Prisma migrations with retries before starting `node dist/server.js`), health check `/api/v1/health/ready`.
+2. **PostgreSQL 16 (`the-memento-db`)** — automatically linked via `DATABASE_URL`.
+3. **Persistent Disk (paid plans)** — mount at `/data/private-uploads` and set `MEMENTO_PRIVATE_UPLOAD_DIR=/data/private-uploads` (required for permanent uploads until the S3-compatible storage adapter is implemented).
 
 ### Environment modes
+- **Staging (default in `render.yaml`):** `NODE_ENV=staging`, `MEMENTO_SHOW_FIXTURES=true`, `HOST=0.0.0.0`, `DATABASE_URL`. Runs migrations with retry and idempotently seeds all 12 photography services + 10 collections + 50 sample products. Full backend (registration, login, cart, bookings, Admin, Super Admin) works.
 - **Storefront Preview (read-only):** `NODE_ENV=preview`, `MEMENTO_SHOW_FIXTURES=true`, `DATABASE_URL` (isolated preview DB). Pre-deploy validates `scripts/check-preview.mjs`, runs migrations, and seeds preview fixtures. Non-`GET`/`HEAD` API requests return `403`.
-- **Production (only after B2World approval):** `NODE_ENV=production`, `MEMENTO_SHOW_FIXTURES=false`, `HOST=0.0.0.0`, `DATABASE_URL`, `MEMENTO_PRIVATE_UPLOAD_DIR=/data/private-uploads`, `MEMENTO_APP_ORIGIN=https://<your-domain>`, `MEMENTO_ADMIN_ORIGIN=https://<your-domain>` (no trailing slash). Pre-deploy runs **migrations only** (never seeds fixtures).
-  - Run `npm run db:provision-super-admin` **once** with temporary `SUPER_ADMIN_*` variables, then remove them from Railway.
-  - `trust proxy` is enabled automatically when `RAILWAY_ENVIRONMENT_ID` is present (or `NODE_ENV` is `production`/`preview`), and `SIGTERM`/`SIGINT` trigger graceful shutdown.
-  - Keep the app service at **1 replica** until S3/R2 storage and Redis rate limiting are added.
+- **Production (only after B2World approval):** `NODE_ENV=production`, `MEMENTO_SHOW_FIXTURES=false`, `HOST=0.0.0.0`, paid PostgreSQL plan, `MEMENTO_PRIVATE_UPLOAD_DIR=/data/private-uploads`, `MEMENTO_APP_ORIGIN=https://<your-domain>`, `MEMENTO_ADMIN_ORIGIN=https://<your-domain>` (no trailing slash). Pre-deploy runs **migrations only** (never seeds fixtures).
+  - Run `npm run db:provision-super-admin` **once** with temporary `SUPER_ADMIN_*` variables, then remove them from Render.
+  - `trust proxy`, `HOST=0.0.0.0`, and `Secure` cookies are enabled automatically when `RENDER` is present, and `RENDER_EXTERNAL_URL` provides a fallback allowed `Origin` until custom origins are configured. `SIGTERM`/`SIGINT` trigger graceful shutdown.
+  - Keep the web service at **1 instance** until S3/R2 storage and Redis rate limiting are added.
+
+### Free-tier notes
+- Render Free Web Services sleep after 15 min idle (~30–50s wake-up) and do not support `preDeployCommand` (which is why migrations run inside `npm start` before the server binds `PORT`).
+- Render Free PostgreSQL expires after 30 days. For permanent free testing, you can point `DATABASE_URL` to a managed Postgres such as Neon or Supabase instead.
 
 ## 8. CI/CD Pipeline Checklist
 
