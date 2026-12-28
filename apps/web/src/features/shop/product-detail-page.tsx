@@ -1,3 +1,5 @@
+import { DesignView } from "./design-view";
+import { adjustments } from "./artwork";
 import { ReviewForm } from "@/features/community/review-form";
 import { useEffect, useMemo, useState } from "react";
 import { ArrowRight, Heart, Minus, Plus, Sparkles, ZoomIn } from "lucide-react";
@@ -23,6 +25,7 @@ export function ProductDetailPage() {
   const [quantity, setQuantity] = useState(1);
   const [wishlisted, setWishlisted] = useState(false);
   const [notice, setNotice] = useState("");
+  const [showModel,setShowModel]=useState(false);
   const [zoomed, setZoomed] = useState(false);
   const [adding, setAdding] = useState(false);
 
@@ -179,7 +182,13 @@ export function ProductDetailPage() {
       <Breadcrumbs current={product.name} />
       <section className="product-detail-layout">
         <div className="product-gallery">
-          <Dialog open={zoomed} onOpenChange={setZoomed}>
+          {product.customisable && variant && <button className="model-toggle" type="button" aria-pressed={showModel} onClick={()=>setShowModel(!showModel)}>
+            {showModel ? "Back to product photos" : "Explore in 360°"}
+          </button>}
+          {showModel && variant ? <DesignView product={product} variant={variant} photo={null} design={{
+            edits:{...adjustments,upscale:false,width:variant.printWidthPx||1200,height:variant.printHeightPx||1500},
+            rotation:0,zoom:1,x:0,y:0,customText:"",textColour:"#171717",fontFamily:"Playfair Display"
+          }}/> : <Dialog open={zoomed} onOpenChange={setZoomed}>
             <DialogTrigger asChild>
               <button type="button" className="product-main-image" aria-label="Zoom product image">
                 {currentImage && (
@@ -200,9 +209,9 @@ export function ProductDetailPage() {
                 )}
               </div>
             </DialogPanel>
-          </Dialog>
+          </Dialog>}
 
-          {product.images.length > 1 && (
+          {!showModel && product.images.length > 1 && (
             <div className="product-thumbs" role="group" aria-label="Product images">
               {product.images.map((img, index) => (
                 <button

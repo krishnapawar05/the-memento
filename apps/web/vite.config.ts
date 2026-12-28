@@ -4,6 +4,7 @@ import react from "@vitejs/plugin-react";
 import { defineConfig, loadEnv } from "vite";
 
 export default defineConfig(({ command, mode }) => ({
+  optimizeDeps: { include: ["three", "three/examples/jsm/geometries/RoundedBoxGeometry.js", "@tensorflow/tfjs"] },
   define: {
     __LOCAL_DEMO_PASSWORD__: command === "serve" && mode === "development" &&
       !process.env.RENDER && !process.env.MEMENTO_API_ORIGIN

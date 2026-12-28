@@ -620,3 +620,7 @@ The five supplied frame designs extend the original 50 fixtures to 55, with 10 i
 ## Trending product videos
 
 The homepage storefront features the two supplied portrait clips for the existing Red Thread Black Frame fixture when published and marked trending. Both use local poster images, native controls and user-initiated playback. No duplicate SKUs. Confirm publication rights before public release. Verified playback, pause handoff, detail link and overflow at 360, 390, 430, 768, 1024, 1366, 1440 and 1600 px with scripts/verify-trending-videos.mjs.
+
+## PRD section 3 and 5 interactive product revision
+
+See [Live product preview and artwork](live-preview.md). The latest brief adds a 3.5-second hero, custom pixel dimensions, tone and sharpening controls, local AI enlargement, interactive 3D previews and PNG export. Product details and the customiser share the viewer. Print approval and production matching require separate checks.

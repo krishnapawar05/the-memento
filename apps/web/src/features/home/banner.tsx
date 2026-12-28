@@ -57,14 +57,14 @@ export function Banner() {
     if (!rotating) return;
     const timer = window.setInterval(() => {
       if (!document.hidden) setIndex(i => (i+1)%slides.length);
-    }, 7500);
+    }, 3500);
     return () => window.clearInterval(timer);
   }, [rotating, slides.length]);
   function select(i: number) {
     setPlaying(false);
     setIndex((i+slides.length)%slides.length);
   }
-  const [label, title, accent, detail, action, to, alt] = slides[index] ?? defaultSlides[0];
+  const [,,,,,,alt] = slides[index] ?? defaultSlides[0];
   return <section className="banner shell" aria-label="Product highlights" aria-roledescription="carousel"
     onMouseEnter={() => setHover(true)} onMouseLeave={() => setHover(false)}
     onFocus={event => { if (event.target.matches(":focus-visible") && !event.target.hasAttribute("data-rotation")) setPlaying(false); }}
@@ -75,10 +75,14 @@ export function Banner() {
       start.current = null;
     }}>
     <div className="banner-copy" aria-live={rotating ? "off" : "polite"}>
+      {slides.map(([label,title,accent,detail,action,to],i) => (
+        <div key={i} style={{gridArea:"1 / 1",visibility:i===index?"visible":"hidden"}} aria-hidden={i!==index}>
       <p className="eyebrow">{label}</p>
       <h1>{title}{accent ? <> <em>{accent}</em></> : null}</h1>
       <p>{detail}</p>
       <Link className="ui-button ui-button-solid" to={to}>{action}<ArrowRight size={16}/></Link>
+        </div>
+      ))}
     </div>
     <div className="banner-art">
       <img alt={alt} width={1500} height={750} fetchPriority="high" decoding="async" src={"/images/banner"+index+"-900.webp"}

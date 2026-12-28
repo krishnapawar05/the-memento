@@ -308,6 +308,16 @@ const cropSchema = z
     x: z.number().min(-100).max(100),
     y: z.number().min(-100).max(100),
     zoom: z.number().min(1).max(3),
+    edits: z.object({
+      width: z.number().int().min(64).max(4096),
+      height: z.number().int().min(64).max(4096),
+      brightness: z.number().min(50).max(150),
+      contrast: z.number().min(50).max(150),
+      colour: z.number().min(0).max(200),
+      warmth: z.number().min(-50).max(50),
+      sharpness: z.number().min(0).max(100),
+      upscale: z.boolean(),
+    }).strict().optional(),
     rotation: z.union([z.literal(0), z.literal(90), z.literal(180), z.literal(270)]),
   })
   .strict();
@@ -393,11 +403,17 @@ catalogueCustomer.post("/customisations", async (request, response) => {
     product.customConfig && typeof product.customConfig === "object"
       ? (product.customConfig as { requiresPhoto?: boolean })
       : {};
+  // Limit print quality to native pixels retained after rotation and crop, even for AI enlargements.
+  const { edits, rotation, zoom } = data.crop;
+  const sourceW = upload && (rotation % 180 ? upload.heightPx : upload.widthPx);
+  const sourceH = upload && (rotation % 180 ? upload.widthPx : upload.heightPx);
+  const scale = edits && sourceW && sourceH
+    ? Math.min(1, sourceW / edits.width / zoom, sourceH / edits.height / zoom) : 1;
   const check = evaluatePrintQuality({
     requiredWidthPx: variant.printWidthPx,
     requiredHeightPx: variant.printHeightPx,
-    uploadWidthPx: upload?.widthPx ?? null,
-    uploadHeightPx: upload?.heightPx ?? null,
+    uploadWidthPx: edits && upload ? Math.floor(edits.width * scale * zoom) : sourceW,
+    uploadHeightPx: edits && upload ? Math.floor(edits.height * scale * zoom) : sourceH,
     zoom: data.crop.zoom,
     requiresPhoto: Boolean(config.requiresPhoto),
   });

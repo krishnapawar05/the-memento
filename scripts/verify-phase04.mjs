@@ -181,6 +181,13 @@ async function verifyBackend() {
   });
   assert.equal(passCust.payload.printCheckStatus, "PASSED");
 
+  const edits = { width: 1200, height: 1500, brightness: 108, contrast: 112, colour: 104, warmth: 4, sharpness: 28, upscale: true };
+  const edited = { productId: detail.payload.id, variantId: variant8x10.id, uploadId: lowUpload.payload.id, crop: { x: 8, y: 4, zoom: 1, rotation: 90, edits } };
+  const enhanced = await api("/customisations", 201, {method:"POST", cookies:c1.cookies, csrf:c1.cookies.memento_csrf, body:edited});
+  assert.equal(enhanced.payload.printCheckStatus,"FAILED");
+  assert.deepEqual(enhanced.payload.cropJson.edits,edits);
+  await api("/customisations",400,{method:"POST",cookies:c1.cookies,csrf:c1.cookies.memento_csrf,body:{...edited,crop:{...edited.crop,edits:{...edits,width:99999}}}});
+
   const zoomFailCust = await api("/customisations", 201, {
     method: "POST", cookies: c1.cookies, csrf: c1.cookies.memento_csrf,
     body: { productId: detail.payload.id, variantId: variant8x10.id, uploadId: highUpload.payload.id, customText: "Zoomed", fontFamily: "Inter", textColour: "#171717", crop: { x: 0, y: 0, zoom: 3, rotation: 0 } },

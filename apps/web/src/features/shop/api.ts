@@ -168,7 +168,7 @@ export type SavedCustomisationDto = {
   customText: string;
   fontFamily: string;
   textColour: string;
-  cropJson: { x: number; y: number; zoom: number; rotation: number };
+  cropJson: { edits?: import("./artwork").Edits; x: number; y: number; zoom: number; rotation: number };
   printCheckStatus: "PASSED" | "WARNING" | "FAILED";
   printCheckNotes: string;
   printCheckDetails: {

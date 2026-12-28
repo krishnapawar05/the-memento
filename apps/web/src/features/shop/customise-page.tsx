@@ -1,7 +1,8 @@
-import { useCallback, useEffect, useMemo, useState, type ChangeEvent, type FormEvent } from "react";
+import { useCallback, useRef, useEffect, useMemo, useState, type ChangeEvent, type FormEvent } from "react";
 import { ArrowLeft, RotateCw } from "lucide-react";
 import { Link, useParams, useSearchParams } from "react-router-dom";
-import { ProductAssetImage } from "./components";
+import { DesignView } from "./design-view";
+import { adjustments, drawDesign, type Edits } from "./artwork";
 import { ErrorState, LoadingState, Notification } from "@/components/shared/feedback";
 import { Breadcrumbs, Card } from "@/components/shared/presentation";
 import { Button } from "@/components/ui/button";
@@ -80,6 +81,43 @@ export function CustomisePage() {
     [product, variantId],
   );
 
+  const [photo,setPhoto]=useState<HTMLImageElement | null>(null);
+  const [enlarged,setEnlarged]=useState<HTMLCanvasElement | null>(null);
+  const [progress,setProgress]=useState<number | null>(null);
+  const controller=useRef<AbortController | null>(null);
+  useEffect(()=>()=>controller.current?.abort(),[]);
+  const [settings,setSettings]=useState(adjustments);
+  const [size,setSize]=useState<{width:number;height:number} | null>(null);
+  const edits:Edits={...settings,upscale:Boolean(enlarged),width:size?.width??variant?.printWidthPx??1200,height:size?.height??variant?.printHeightPx??1500};
+  const validSize=edits.width>=64 && edits.height>=64 && edits.width<=4096 && edits.height<=4096;
+  const design={edits:validSize?edits:{...edits,width:1200,height:1200},x:panX,y:panY,zoom,rotation,customText,fontFamily,textColour};
+  async function enhance(){
+    if(!photo)return;
+    const control=new AbortController();
+    controller.current=control;
+    setError("");setProgress(0);
+    try{
+      const {upscale}=await import("./upscale");
+      const next=await upscale(photo,setProgress,control.signal);
+      if(!control.signal.aborted){
+        setEnlarged(next);
+        setSize({width:next.width,height:next.height});
+      }
+    }catch{
+      if(!control.signal.aborted)setError("AI enlargement could not run on this device. Try a smaller image.");
+    }finally{setProgress(null);}
+  }
+  function download(){
+    const output=document.createElement("canvas");
+    drawDesign(output,enlarged??photo,design,4096);
+    output.toBlob(blob=>{
+      if(!blob){setError("Could not export this size.");return;}
+      const a=document.createElement("a");
+      a.download=productSlug+"-artwork.png";a.href=URL.createObjectURL(blob);a.click();
+      setTimeout(()=>URL.revokeObjectURL(a.href),30000);
+    });
+  }
+
   // Client-side live estimate (server performs authoritative check on save).
   const printEstimate = useMemo(() => {
     const reqW = variant?.printWidthPx ?? 1200;
@@ -93,13 +131,15 @@ export function CustomisePage() {
           : "No photo uploaded. Text-only layout preview is active.",
       };
     }
-    const effW = Math.floor(upload.widthPx / zoom);
-    const effH = Math.floor(upload.heightPx / zoom);
+    const retained=Math.min(1,(rotation%180?upload.heightPx:upload.widthPx)/edits.width/zoom,
+      (rotation%180?upload.widthPx:upload.heightPx)/edits.height/zoom);
+    const effW=Math.floor(edits.width*retained);
+    const effH=Math.floor(edits.height*retained);
     const ratio = Math.min(effW / reqW, effH / reqH);
     if (ratio >= 1) return { status: "PASSED", note: `Meets ${reqW}×${reqH} px minimum (${effW}×${effH} px effective).` };
     if (ratio >= 0.7) return { status: "WARNING", note: `Slightly below recommended ${reqW}×${reqH} px (${effW}×${effH} px effective).` };
     return { status: "FAILED", note: `Resolution too low (${effW}×${effH} px vs ${reqW}×${reqH} px required).` };
-  }, [upload, variant, zoom, product, localPreview]);
+  }, [upload, variant, zoom, product, localPreview, rotation, edits.width, edits.height]);
 
   useEffect(() => () => {
     if (localPreview) URL.revokeObjectURL(localPreview);
@@ -121,6 +161,7 @@ export function CustomisePage() {
     }
 
     setUploading(true);
+    setPhoto(null); setEnlarged(null); setSize(null);
     setUpload(null);
     setLocalPreview(null);
     const url = URL.createObjectURL(file);
@@ -128,8 +169,9 @@ export function CustomisePage() {
       const image = new Image();
       image.src = url;
       await image.decode();
+      setPhoto(image);
+      setLocalPreview(url);
       if (!user) {
-        setLocalPreview(url);
         setNotice("Previewing locally. Sign in to upload privately and validate print resolution.");
         return;
       }
@@ -146,10 +188,12 @@ export function CustomisePage() {
       setUpload(res);
       setNotice(`Uploaded privately (${res.widthPx}×${res.heightPx} px).`);
     } catch (err) {
+      setPhoto(null);
+      setLocalPreview(null);
       URL.revokeObjectURL(url);
       setError(err instanceof ClientApiError ? err.message : "This image could not be opened. Choose another photograph.");
     } finally {
-      if (user) URL.revokeObjectURL(url);
+
       setUploading(false);
     }
   }
@@ -175,7 +219,7 @@ export function CustomisePage() {
           customText,
           fontFamily,
           textColour,
-          crop: { x: panX, y: panY, zoom, rotation },
+          crop: { x: panX, y: panY, zoom, rotation, edits },
         },
       });
       setNotice(`Design saved. Server print check: ${saved.printCheckStatus} — ${saved.printCheckNotes}`);
@@ -210,9 +254,7 @@ export function CustomisePage() {
     );
   }
 
-  const example = product.images[0];
-  const template = product.customConfig?.templateStyle ?? "frame";
-  const previewSrc = upload ? upload.previewUrl : localPreview;
+  const previewSrc = localPreview ?? upload?.previewUrl;
 
   return (
     <div className="shell shop-page">
@@ -230,32 +272,12 @@ export function CustomisePage() {
         </Button>
       </header>
 
-      <div className="customise-layout">
+      <div className={"customise-layout"+(photo || customText ? " has-artwork":"")}>
         <section className="customise-stage" aria-label="Product preview mockup">
-          <div className={`mockup-frame mockup-${template}` + (!previewSrc && !customText && example ? " product-example" : "")}>
-            <div className="mockup-print-area">
-              {previewSrc ? (
-                <img
-                  src={previewSrc}
-                  alt="Your uploaded preview"
-                  style={{
-                    transform: `translate(${panX}%, ${panY}%) scale(${zoom}) rotate(${rotation}deg)`,
-                  }}
-                />
-              ) : !customText && example ? (
-                <ProductAssetImage asset={example.asset} alt={example.alt} eager sizes="480px" />
-              ) : null}
-              {customText && (
-                <p
-                  className="mockup-text-overlay"
-                  style={{ fontFamily: fontFamily === "Inter" ? "var(--body-face)" : fontFamily === "Playfair Display" ? "var(--heading-face)" : fontFamily, color: textColour, backgroundColor: textColour === "#171717" ? "var(--white)" : "var(--charcoal)" }}
-                >
-                  {customText}
-                </p>
-              )}
-            </div>
-          </div>
-          {!previewSrc && !customText && <p>Product example. Add your photo or text to see your design.</p>}
+          {previewSrc && <img hidden src={previewSrc} alt="Your uploaded preview" />}
+          {variant && <DesignView product={product} variant={variant} photo={enlarged??photo} design={design}
+            onPan={(x,y)=>{setPanX(Math.max(-40,Math.min(40,Math.round(x))));setPanY(Math.max(-40,Math.min(40,Math.round(y))));}} />}
+          {!photo && !customText && <p className="sample-note">Add a photo or text to personalise the model.</p>}
           <div className={`print-check-box print-check-${printEstimate.status.toLowerCase()}`} role="status">
             <strong>Print check: {printEstimate.status}</strong>
             <p>{printEstimate.note}</p>
@@ -271,7 +293,7 @@ export function CustomisePage() {
               id="cust-variant"
               className="ui-select"
               value={variantId}
-              onChange={(e) => setVariantId(e.target.value)}
+              onChange={(e) => { setVariantId(e.target.value); setSize(null); }}
             >
               {product.variants.map((v) => (
                 <option key={v.id} value={v.id}>
@@ -282,11 +304,18 @@ export function CustomisePage() {
           </FormField>
 
           <FormField id="cust-photo" label="Upload photograph" hint="JPEG, PNG or WebP, max 8 MB. Stored privately.">
-            <input id="cust-photo" type="file" disabled={uploading || saving} accept="image/jpeg,image/png,image/webp" onChange={onFileSelected} className="ui-file" />
+            <input id="cust-photo" type="file" disabled={uploading || saving || progress!==null} accept="image/jpeg,image/png,image/webp" onChange={onFileSelected} className="ui-file" />
           </FormField>
 
           <fieldset className="custom-fieldset">
             <legend>Crop & positioning</legend>
+            <div className="art-size">
+              {(["width","height"] as const).map(axis=><label key={axis}>{axis==="width"?"Width":"Height"} (px)
+                <Input type="number" required min={64} max={4096} value={edits[axis]||""} onChange={e=>setSize({width:edits.width,height:edits.height,[axis]:Math.trunc(+e.target.value)})}/>
+              </label>)}
+              <button type="button" className="text-link" onClick={()=>setSize(null)}>Fit product</button>
+            </div>
+            <p className="sample-note">64–4096 px per side. Different proportions add margins. Physical size follows your variant.</p>
             <FormField id="cust-zoom" label={`Zoom (${zoom.toFixed(1)}×)`}>
               <input id="cust-zoom" type="range" min="1" max="3" step="0.1" value={zoom} onChange={(e) => setZoom(Number(e.target.value))} />
             </FormField>
@@ -306,6 +335,21 @@ export function CustomisePage() {
             </div>
           </fieldset>
 
+          <fieldset className="custom-fieldset" disabled={!photo || uploading}>
+            <legend>Photo enhancement</legend>
+            <div className="photo-actions">
+              <Button type="button" variant="outline" onClick={()=>setSettings({brightness:104,contrast:109,colour:108,warmth:2,sharpness:32})}>Enhance</Button>
+              <Button type="button" variant="outline" onClick={()=>setSettings(adjustments)}>Reset tones</Button>
+            </div>
+            {([["brightness","Brightness",50,150],["contrast","Contrast",50,150],["colour","Saturation",0,200],["warmth","Warmth",-50,50],["sharpness","Sharpness",0,100]] as const).map(([key,label,min,max])=>
+              <FormField key={key} id={"adjust-"+key} label={label+" · "+settings[key]}>
+                <input id={"adjust-"+key} type="range" min={min} max={max} value={settings[key]} onChange={e=>setSettings({...settings,[key]:+e.target.value})}/>
+              </FormField>)}
+            {progress!==null ? <Button type="button" variant="outline" onClick={()=>controller.current?.abort()}>Cancel AI upscale ({progress}%)</Button>
+             : enlarged ? <Button type="button" variant="outline" onClick={()=>{setEnlarged(null);setSize(null);}}>Undo AI upscale</Button>
+             : <Button type="button" variant="outline" disabled={!photo || Math.max(photo.width,photo.height)>2048} onClick={()=>void enhance()}>AI upscale 2×</Button>}
+            <p className="sample-note">On-device AI for originals up to 2048 px per side. Print checks still use the original photo.</p>
+          </fieldset>
           <FormField id="cust-text" label="Custom text (optional)" hint="Max 120 characters.">
             <Input id="cust-text" maxLength={120} value={customText} onChange={(e) => setCustomText(e.target.value)} placeholder="e.g. Forever & Always · 2026" />
           </FormField>
@@ -333,7 +377,8 @@ export function CustomisePage() {
             </div>
           </fieldset>
 
-          <Button type="submit" disabled={uploading || saving}>
+          <Button type="button" variant="outline" disabled={!validSize || (!photo && !customText) || progress!==null} onClick={download}>Download artwork</Button>
+          <Button type="submit" disabled={uploading || saving || progress!==null || !validSize}>
             {saving ? "Saving design…" : uploading ? "Validating upload…" : "Save personalised design"}
           </Button>
         </form>
