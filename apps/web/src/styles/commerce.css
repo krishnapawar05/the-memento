@@ -59,3 +59,7 @@
   .cart-line-price { margin-inline-start: 0; }
   .order-row-side { justify-items: start; }
 }
+
+.order-receipt { overflow-wrap: anywhere; }
+.order-receipt .account-header h1 { font-size: clamp(1.45rem, 5vw, 3rem); }
+.order-receipt .summary-items li > strong { flex: none; }

@@ -199,6 +199,27 @@ async function verifyBackend() {
     body: { productId: detail.payload.id, variantId: variant8x10.id, uploadId: lowUpload.payload.id, customText: "Low", fontFamily: "Georgia", textColour: "#171717", crop: { x: 0, y: 0, zoom: 1, rotation: 0 } },
   });
   assert.equal(lowFailCust.payload.printCheckStatus, "FAILED");
+  const post = { method: "POST", cookies: c1.cookies, csrf: c1.cookies.memento_csrf };
+  const draft = await api("/customisations", 201, {
+    ...post, body: { ...edited, uploadId: null, customText: "Draft" },
+  });
+  const addDesign = (id, status) => api("/cart/items", status, {
+    ...post, body: { variantId: variant8x10.id, quantity: 1, customisationId: id },
+  });
+  await addDesign(draft.payload.id, 422);
+  await addDesign(lowFailCust.payload.id, 422);
+  const bag = await addDesign(passCust.payload.id, 201);
+  const address = await api("/me/addresses", 201, {
+    ...post, body: { label: "Home", recipientName: "Buyer One", phone: "+91 9999988888", line1: "10 Park Street", city: "Bengaluru", state: "KA", postalCode: "560001", country: "IN", isDefault: true },
+  });
+  const purchase = await api("/checkout", 201, {
+    ...post, extraHeaders: { "Idempotency-Key": "custom_" + randomBytes(8).toString("hex") },
+    body: { cartVersion: bag.payload.version, addressId: address.payload.id, deliveryOptionId: "standard", paymentMethod: "COD", policyAccepted: true },
+  });
+  assert.equal(purchase.payload.orderStatus, "CONFIRMED");
+  const line = await db.orderItem.findFirstOrThrow({where:{orderId:purchase.payload.orderId}});
+  assert.equal(line.customisationSnapshot.uploadId, highUpload.payload.id);
+  assert.deepEqual(line.customisationSnapshot.cropJson, passCust.payload.cropJson);
   await api(`/customisations/${passCust.payload.id}`, 404, { cookies: c2.cookies });
 
   // 6. Admin catalogue & inventory management RBAC + audit
@@ -272,6 +293,36 @@ async function verifyBrowser() {
     await page.fill("#login-email", custEmail);
     await page.fill("#login-password", custPassword);
     await Promise.all([page.waitForURL("**/account"), page.click('button[type="submit"]')]);
+
+    if (width === 390 || width === 1440) {
+      await page.goto(origin + "/shop/products/red-thread-black-frame/customise", { waitUntil: "networkidle" });
+      await page.fill("#cust-text", "Memory " + width);
+      await page.getByRole("button", {name:"Save draft"}).click();
+      await page.getByText(/Draft saved/).first().waitFor();
+      await page.reload({ waitUntil: "networkidle" });
+      await page.getByRole("button", {name:"Continue editing"}).first().click();
+      await page.getByText(/Design reopened/).waitFor();
+      assert.equal(await page.inputValue("#cust-text"), "Memory " + width);
+      const buffer = await sharp({ create: { width: 1600, height: 2000, channels: 3, background: "red" } }).jpeg().toBuffer();
+      await page.setInputFiles("#cust-photo", {name:"photo.jpg", mimeType:"image/jpeg", buffer});
+      await page.getByRole("button", {name:"Save personalised design"}).click();
+      const buy = page.getByRole("button", {name:"Buy now"}).first();
+      await page.locator(".account-panel").first().getByText("Ready to order").waitFor();
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1), false);
+      await page.reload({ waitUntil: "networkidle" });
+      const firstDesign = page.locator(".account-panel").first();
+      await firstDesign.getByRole("button", {name:"Continue editing"}).click();
+      await page.getByText(/Photo attached/).waitFor();
+      assert.equal(await page.inputValue("#cust-text"), "Memory " + width);
+      if (width === 390) {
+        await buy.click();
+        await page.waitForURL("**/checkout");
+      } else {
+        await firstDesign.getByRole("button", {name:"Add design to bag"}).click();
+        await page.waitForURL("**/cart");
+        await page.getByText(/Personalised · Memory 1440/).waitFor();
+      }
+    }
 
     for (const route of routes) {
       await page.goto(origin + route, { waitUntil: "networkidle" });

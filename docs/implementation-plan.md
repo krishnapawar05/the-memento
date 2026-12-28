@@ -61,3 +61,9 @@ The homepage storefront features the two supplied portrait clips for the existin
 ## PRD section 3 and 5 interactive product revision
 
 See [Live product preview and artwork](live-preview.md). The latest brief adds a 3.5-second hero, custom pixel dimensions, tone and sharpening controls, local AI enlargement, interactive 3D previews and PNG export. Product details and the customiser share the viewer. Print approval and production matching require separate checks.
+
+## Personalised orders · customer fix
+
+Customers can save incomplete work, reopen it under the same product, add a private photo and save a new version. Buy now adds one copy of that version to the active bag and opens checkout for the whole bag. No order is placed until checkout confirmation. Photography session booking remains separate.
+
+The customiser distinguishes product examples from customer art. Required photos cannot be replaced by a caption. When the crop is too small, reduce zoom, fit the product or upload a larger original. Text-only designs are available where the product permits them. No schema migration or new provider credentials are required. Release the API and web build together and smoke-test private uploads on the target host.

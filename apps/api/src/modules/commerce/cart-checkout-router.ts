@@ -38,6 +38,18 @@ function publicReference(): string {
   return `PAY-${randomBytes(8).toString("hex").toUpperCase()}`;
 }
 
+function requireOrderableDesign(design: {
+  status: string;
+  printCheckStatus: string;
+  uploadId: string | null;
+  customText: string;
+}) {
+  if (design.status !== "SAVED" || design.printCheckStatus === "FAILED" ||
+      (!design.uploadId && !design.customText.trim())) {
+    throw new ApiError(422, "PRINT_CHECK_FAILED", "This design is unfinished. Open the customiser and save a print-ready version before ordering.");
+  }
+}
+
 function itemFingerprint(variantId: string, customisationId: string | null, generatedDesignId: string | null = null): string {
   return `${variantId}:${customisationId ?? "plain"}:${generatedDesignId ?? "none"}`;
 }
@@ -193,12 +205,13 @@ commerceRouter.post("/cart/items", async (request, response) => {
       "Selected variant is unavailable.",
     );
     if (data.customisationId) {
-      found(
+      const saved = found(
         await tx.savedCustomisation.findFirst({
           where: { id: data.customisationId, userId: session.actorId, variantId: variant.id, status: "SAVED" },
         }),
         "Saved design not found for this variant.",
       );
+      requireOrderableDesign(saved);
     }
     if (data.generatedDesignId) {
       const design = found(
@@ -489,9 +502,7 @@ commerceRouter.post("/checkout", async (request, response) => {
         if (!inv || availableStock(inv) < item.quantity) {
           throw new ApiError(409, "INSUFFICIENT_STOCK", `Insufficient stock for ${item.variant.product.name} (${item.variant.label}).`);
         }
-        if (item.customisation && item.customisation.printCheckStatus === "FAILED") {
-          throw new ApiError(422, "PRINT_CHECK_FAILED", `Saved design for ${item.variant.product.name} did not pass print-quality validation.`);
-        }
+        if (item.customisation) requireOrderableDesign(item.customisation);
         if (item.generatedDesign && item.generatedDesign.printCheckStatus === "FAILED") {
           throw new ApiError(422, "PRINT_CHECK_FAILED", `Generated design for ${item.variant.product.name} did not pass print-quality validation.`);
         }
@@ -528,6 +539,7 @@ commerceRouter.post("/checkout", async (request, response) => {
                   fontFamily: item.customisation.fontFamily,
                   textColour: item.customisation.textColour,
                   uploadId: item.customisation.uploadId,
+                  cropJson: item.customisation.cropJson,
                   printCheckStatus: item.customisation.printCheckStatus,
                 } as Prisma.InputJsonValue)
               : Prisma.DbNull,

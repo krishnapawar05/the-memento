@@ -114,7 +114,7 @@ export function OrderDetailPage() {
   if (!user) return <div className="shell account-page"><Breadcrumbs current="Order details" /><Button asChild><Link to="/login">Sign in</Link></Button></div>;
 
   return (
-    <div className="shell account-page">
+    <div className="shell account-page order-receipt">
       <Breadcrumbs current={order?.orderNumber ?? "Order details"} />
       <div className="account-header">
         <div>

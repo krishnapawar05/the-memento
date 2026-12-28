@@ -1,6 +1,6 @@
 import { useCallback, useRef, useEffect, useMemo, useState, type ChangeEvent, type FormEvent } from "react";
 import { ArrowLeft, RotateCw } from "lucide-react";
-import { Link, useParams, useSearchParams } from "react-router-dom";
+import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { DesignView } from "./design-view";
 import { adjustments, drawDesign, type Edits } from "./artwork";
 import { ErrorState, LoadingState, Notification } from "@/components/shared/feedback";
@@ -24,7 +24,16 @@ const TEXT_COLOURS = [
 
 const FONTS = ["Playfair Display", "Inter", "Georgia"] as const;
 
+function isDraft(item: SavedCustomisationDto) {
+  return item.printCheckStatus === "FAILED" || (!item.uploadId && !item.customText.trim());
+}
+
 export function CustomisePage() {
+  const navigate = useNavigate();
+  const fileInput = useRef<HTMLInputElement>(null);
+  const [activeId, setActiveId] = useState("");
+  const [actionError, setActionError] = useState("");
+  const [ordering, setOrdering] = useState(false);
   const { productSlug = "" } = useParams();
   const [params] = useSearchParams();
   const { user, csrfToken } = useAuth();
@@ -42,7 +51,7 @@ export function CustomisePage() {
   const [panY, setPanY] = useState(0);
   const [rotation, setRotation] = useState<0 | 90 | 180 | 270>(0);
 
-  const [upload, setUpload] = useState<UploadResponse | null>(null);
+  const [upload, setUpload] = useState<Pick<UploadResponse, "id" | "widthPx" | "heightPx" | "previewUrl"> | null>(null);
   const [localPreview, setLocalPreview] = useState<string | null>(null);
   const [uploading, setUploading] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -68,7 +77,7 @@ export function CustomisePage() {
       );
       setSavedList(res.items);
     } catch {
-      // Ignore silent list fetch error
+      setError("Could not load saved designs. Refresh the page to try again.");
     }
   }, [user]);
 
@@ -123,12 +132,13 @@ export function CustomisePage() {
     const reqW = variant?.printWidthPx ?? 1200;
     const reqH = variant?.printHeightPx ?? 1200;
     if (!upload && localPreview) return { status: "PENDING", note: "Sign in and upload your photo for a print check." };
+    if (!upload && customText.trim() && !product?.customConfig?.requiresPhoto) return { status: "PASSED", note: "Text-only design." };
     if (!upload) {
       return {
-        status: product?.customConfig?.requiresPhoto ? "FAILED" : "PENDING",
+        status: "PENDING",
         note: product?.customConfig?.requiresPhoto
           ? `Upload a photo (${reqW}×${reqH} px minimum) to validate print readiness.`
-          : "No photo uploaded. Text-only layout preview is active.",
+          : "Add a photo or text before ordering.",
       };
     }
     const retained=Math.min(1,(rotation%180?upload.heightPx:upload.widthPx)/edits.width/zoom,
@@ -139,7 +149,7 @@ export function CustomisePage() {
     if (ratio >= 1) return { status: "PASSED", note: `Meets ${reqW}×${reqH} px minimum (${effW}×${effH} px effective).` };
     if (ratio >= 0.7) return { status: "WARNING", note: `Slightly below recommended ${reqW}×${reqH} px (${effW}×${effH} px effective).` };
     return { status: "FAILED", note: `Resolution too low (${effW}×${effH} px vs ${reqW}×${reqH} px required).` };
-  }, [upload, variant, zoom, product, localPreview, rotation, edits.width, edits.height]);
+  }, [upload, customText, variant, zoom, product, localPreview, rotation, edits.width, edits.height]);
 
   useEffect(() => () => {
     if (localPreview) URL.revokeObjectURL(localPreview);
@@ -148,22 +158,25 @@ export function CustomisePage() {
   async function onFileSelected(event: ChangeEvent<HTMLInputElement>) {
     const file = event.target.files?.[0];
     if (!file) return;
+    const input = event.target;
+    setActiveId(""); setActionError("");
+    setPhoto(null); setEnlarged(null); setUpload(null); setLocalPreview(null);
     setError("");
     setNotice("");
 
     if (!["image/jpeg", "image/png", "image/webp"].includes(file.type)) {
+      input.value = "";
       setError("Please choose a JPEG, PNG or WebP image.");
       return;
     }
     if (file.size > 8 * 1024 * 1024) {
+      input.value = "";
       setError("Image must be smaller than 8 MB.");
       return;
     }
 
     setUploading(true);
-    setPhoto(null); setEnlarged(null); setSize(null);
-    setUpload(null);
-    setLocalPreview(null);
+    setSize(null);
     const url = URL.createObjectURL(file);
     try {
       const image = new Image();
@@ -188,6 +201,7 @@ export function CustomisePage() {
       setUpload(res);
       setNotice(`Uploaded privately (${res.widthPx}×${res.heightPx} px).`);
     } catch (err) {
+      input.value = "";
       setPhoto(null);
       setLocalPreview(null);
       URL.revokeObjectURL(url);
@@ -198,13 +212,86 @@ export function CustomisePage() {
     }
   }
 
+  const busy = uploading || saving || ordering || progress !== null;
+
+  function focusPhoto() {
+    fileInput.current?.focus();
+    fileInput.current?.scrollIntoView({ block: "center" });
+  }
+
+  async function resume(item: SavedCustomisationDto) {
+    setActiveId(item.id);
+    setActionError("");
+    setError("");
+    setNotice("");
+    setUploading(true);
+    try {
+      const source = item.upload;
+      const image = source ? new Image() : null;
+      if (image && source) {
+        image.src = "/api/v1/uploads/" + source.id + "/file";
+        await image.decode();
+      }
+      const crop = item.cropJson;
+      const savedEdits = crop.edits;
+      let enlargedPhoto = null;
+      if (savedEdits?.upscale && image) {
+        const control = new AbortController();
+        controller.current = control;
+        const { upscale } = await import("./upscale");
+        enlargedPhoto = await upscale(image, setProgress, control.signal);
+      }
+      setLocalPreview(null);
+      if (fileInput.current) fileInput.current.value = "";
+      setUpload(source && image ? { ...source, previewUrl: image.src } : null);
+      setPhoto(image);
+      setEnlarged(enlargedPhoto);
+      setVariantId(item.variantId);
+      setCustomText(item.customText);
+      setFontFamily(FONTS.find(font => font === item.fontFamily) ?? FONTS[0]);
+      setTextColour(item.textColour);
+      setZoom(crop.zoom);
+      setPanX(crop.x);
+      setPanY(crop.y);
+      setRotation(crop.rotation as typeof rotation);
+      setSettings(savedEdits ?? adjustments);
+      setSize(savedEdits ? { width: savedEdits.width, height: savedEdits.height } : null);
+      setNotice("Design reopened. Saving your edits creates a new version.");
+      requestAnimationFrame(focusPhoto);
+    } catch {
+      setActionError("Could not reopen this photo. Try again or choose a new file.");
+    } finally {
+      setProgress(null);
+      setUploading(false);
+    }
+  }
+
+  async function order(item: SavedCustomisationDto, destination: "/cart" | "/checkout") {
+    if (busy || isDraft(item)) return;
+    setOrdering(true);
+    setActiveId(item.id);
+    setActionError("");
+    try {
+      await apiRequest("/cart/items", {
+        method: "POST", csrfToken,
+        body: { variantId: item.variantId, quantity: 1, customisationId: item.id },
+      });
+      navigate(destination);
+    } catch (err) {
+      setActionError(err instanceof ClientApiError ? err.message : "Could not add design to bag.");
+    } finally {
+      setOrdering(false);
+    }
+  }
+
   async function saveDesign(event: FormEvent) {
     event.preventDefault();
-    if (!product || !variant) return;
+    if (!product || !variant || busy) return;
     if (!user) {
       setError("Sign in to save your personalised design.");
       return;
     }
+    setActiveId(""); setActionError("");
     setSaving(true);
     setError("");
     setNotice("");
@@ -222,10 +309,15 @@ export function CustomisePage() {
           crop: { x: panX, y: panY, zoom, rotation, edits },
         },
       });
-      setNotice(`Design saved. Server print check: ${saved.printCheckStatus} — ${saved.printCheckNotes}`);
-      await loadSaved(product.id);
+      setSavedList(items => [saved, ...items.filter(item => item.id !== saved.id)]);
+      setActiveId(saved.id);
+      requestAnimationFrame(() => {
+        const result = document.getElementById("design-" + saved.id);
+        result?.focus();
+        result?.scrollIntoView({ block: "center" });
+      });
     } catch (err) {
-      setError(err instanceof ClientApiError ? err.message : "Could not save design.");
+      setActionError(err instanceof ClientApiError ? err.message : "Could not save design.");
     } finally {
       setSaving(false);
     }
@@ -277,9 +369,9 @@ export function CustomisePage() {
           {previewSrc && <img hidden src={previewSrc} alt="Your uploaded preview" />}
           {variant && <DesignView product={product} variant={variant} photo={enlarged??photo} design={design}
             onPan={(x,y)=>{setPanX(Math.max(-40,Math.min(40,Math.round(x))));setPanY(Math.max(-40,Math.min(40,Math.round(y))));}} />}
-          {!photo && !customText && <p className="sample-note">Add a photo or text to personalise the model.</p>}
+          {!photo && !customText && <p className="sample-note">Sample only. Add your own artwork before ordering.</p>}
           <div className={`print-check-box print-check-${printEstimate.status.toLowerCase()}`} role="status">
-            <strong>Print check: {printEstimate.status}</strong>
+            <strong>{printEstimate.status === "PENDING" ? "Before you order" : printEstimate.status === "FAILED" ? "Check photo size" : "Print check: " + printEstimate.status}</strong>
             <p>{printEstimate.note}</p>
           </div>
         </section>
@@ -304,8 +396,9 @@ export function CustomisePage() {
           </FormField>
 
           <FormField id="cust-photo" label="Upload photograph" hint="JPEG, PNG or WebP, max 8 MB. Stored privately.">
-            <input id="cust-photo" type="file" disabled={uploading || saving || progress!==null} accept="image/jpeg,image/png,image/webp" onChange={onFileSelected} className="ui-file" />
+            <input ref={fileInput} id="cust-photo" type="file" disabled={busy} accept="image/jpeg,image/png,image/webp" onChange={onFileSelected} className="ui-file" />
           </FormField>
+          {upload && <p className="sample-note">Photo attached · {upload.widthPx} × {upload.heightPx} px</p>}
 
           <fieldset className="custom-fieldset">
             <legend>Crop & positioning</legend>
@@ -378,42 +471,47 @@ export function CustomisePage() {
           </fieldset>
 
           <Button type="button" variant="outline" disabled={!validSize || (!photo && !customText) || progress!==null} onClick={download}>Download artwork</Button>
-          <Button type="submit" disabled={uploading || saving || progress!==null || !validSize}>
-            {saving ? "Saving design…" : uploading ? "Validating upload…" : "Save personalised design"}
-          </Button>
+          {user ? <>
+            {printEstimate.status === "PENDING" && !uploading && (
+              <p className="sample-note">Save a draft now or <button type="button" className="text-link" onClick={focusPhoto}>add a photo</button>{!product.customConfig?.requiresPhoto && " or text"} to order.</p>
+            )}
+            {printEstimate.status === "FAILED" && <p className="sample-note">Reduce zoom or use a larger photo before ordering.</p>}
+            {!activeId && actionError && <Notification tone="error">{actionError}</Notification>}
+            <Button type="submit" disabled={busy || !validSize}>
+              {saving ? "Saving design…" : uploading ? "Loading photo…" :
+                ["FAILED", "PENDING"].includes(printEstimate.status) ? "Save draft" : "Save personalised design"}
+            </Button>
+          </> : <Button asChild><Link to="/login">Sign in to save and order</Link></Button>}
         </form>
       </div>
 
-      {savedList.length > 0 && (
+      {user && savedList.length > 0 && (
         <section className="photo-section" aria-labelledby="saved-designs-title">
           <h2 id="saved-designs-title">Your saved designs</h2>
           <div className="account-summary-grid">
             {savedList.map((item) => (
               <Card key={item.id} className="account-panel">
-                <p className="eyebrow">Print check: {item.printCheckStatus}</p>
+                <p id={"design-" + item.id} tabIndex={-1} className="eyebrow">
+                  {isDraft(item) ? "Draft saved" : "Design saved"} · {new Date(item.createdAt).toLocaleString("en-IN")}
+                </p>
                 <h3>{item.variant?.label ?? "Selected variant"}</h3>
-                <p>{item.customText || "No custom text"}</p>
-                <p className="account-muted">{item.printCheckNotes}</p>
-                {item.printCheckStatus !== "FAILED" && (
-                  <Button
-                    type="button"
-                    variant="outline"
-                    onClick={async () => {
-                      try {
-                        await apiRequest("/cart/items", {
-                          method: "POST",
-                          csrfToken,
-                          body: { variantId: item.variantId, quantity: 1, customisationId: item.id },
-                        });
-                        setNotice("Personalised design added to your shopping bag.");
-                      } catch (err) {
-                        setError(err instanceof ClientApiError ? err.message : "Could not add design to bag.");
-                      }
-                    }}
-                  >
-                    Add design to bag
-                  </Button>
-                )}
+                {item.customText && <p className="break-all">{item.customText}</p>}
+                {item.upload && <img width={96} loading="lazy" src={"/api/v1/uploads/" + item.upload.id + "/file"} alt="Saved original photograph" />}
+                <p className="account-muted">
+                  {isDraft(item) && !item.uploadId
+                    ? product.customConfig?.requiresPhoto ? "Add your own photo to order this design." : "Add a photo or text to order this design."
+                    : item.printCheckStatus === "PASSED" ? "Ready to order" : item.printCheckNotes}
+                </p>
+                {activeId === item.id && actionError && <Notification tone="error">{actionError}</Notification>}
+                {product.variants.some(v => v.id === item.variantId) ? (
+                  <div className="photo-actions">
+                    {!isDraft(item) && <>
+                      <Button type="button" disabled={busy} onClick={() => void order(item, "/checkout")}>Buy now</Button>
+                      <Button type="button" disabled={busy} variant="outline" onClick={() => void order(item, "/cart")}>Add design to bag</Button>
+                    </>}
+                    <Button type="button" variant="outline" disabled={busy} onClick={() => void resume(item)}>Continue editing</Button>
+                  </div>
+                ) : <p>This variant is no longer available.</p>}
               </Card>
             ))}
           </div>

@@ -624,3 +624,10 @@ The homepage storefront features the two supplied portrait clips for the existin
 ## PRD section 3 and 5 interactive product revision
 
 See [Live product preview and artwork](live-preview.md). The latest brief adds a 3.5-second hero, custom pixel dimensions, tone and sharpening controls, local AI enlargement, interactive 3D previews and PNG export. Product details and the customiser share the viewer. Print approval and production matching require separate checks.
+
+## PRD §§3 and 5 · save and purchase personalised products
+
+- Implemented in `shop/customise-page.tsx` and `catalogue/customer-router.ts`. A saved version with a failed print check or no artwork is displayed as a draft. Existing versions stay intact when editing. GET and POST /customisations return variant and private upload metadata.
+- Implemented in `commerce/cart-checkout-router.ts`. Both POST /cart/items and POST /checkout reject ineligible saved designs with HTTP 422. Existing warning-level checks remain orderable. Order items preserve crop settings alongside upload ID and text.
+- Regression coverage in `scripts/verify-phase04.mjs` includes draft recovery, low resolution rejection, private upload ownership and a local personalised COD order. `scripts/verify-phase05.mjs` covers bag, checkout, order history and receipts.
+- Local verification passed for type checking, lint, API and web builds, and both suites. Overflow and axe checks passed for the Portrait Frame customiser, bag, checkout, payment status, order list and receipt at 360, 390, 430, 768, 1024, 1366, 1440 and 1600 px. Red Thread Black Frame passed draft and private photo restoration after reload, Buy now at 390 px and Add design to bag at 1440 px. A 360 px receipt overflow was fixed and retested. Live payment and hosted deployment remain unverified.

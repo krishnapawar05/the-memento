@@ -415,7 +415,7 @@ catalogueCustomer.post("/customisations", async (request, response) => {
     uploadWidthPx: edits && upload ? Math.floor(edits.width * scale * zoom) : sourceW,
     uploadHeightPx: edits && upload ? Math.floor(edits.height * scale * zoom) : sourceH,
     zoom: data.crop.zoom,
-    requiresPhoto: Boolean(config.requiresPhoto),
+    requiresPhoto: Boolean(config.requiresPhoto) || !data.customText,
   });
 
   const saved = await db.savedCustomisation.create({
@@ -445,6 +445,8 @@ catalogueCustomer.post("/customisations", async (request, response) => {
       printCheckNotes: true,
       printCheckDetails: true,
       createdAt: true,
+      variant: { select: { label: true, sku: true, printWidthPx: true, printHeightPx: true } },
+      upload: { select: { id: true, originalFilename: true, widthPx: true, heightPx: true } },
     },
   });
 
