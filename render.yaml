@@ -43,6 +43,10 @@ services:
         value: 0.0.0.0
       - key: MEMENTO_SHOW_FIXTURES
         value: "true"
+      # Enables the Demo Login box on non-production staging ONLY (auto-disabled when NODE_ENV=production).
+      # Set to "false" (or remove) before live B2World production launch.
+      - key: MEMENTO_ENABLE_DEMO_LOGIN
+        value: "true"
       - key: MEMENTO_PRIVATE_UPLOAD_DIR
         value: ./private-uploads
       - key: MEMENTO_ENABLE_COD

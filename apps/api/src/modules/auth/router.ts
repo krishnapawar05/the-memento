@@ -7,6 +7,7 @@ import { recordSecurityEvent } from "../audit/activity.js";
 import { getActiveSession, requireCsrf, requireOrigin } from "../access/staff-session.js";
 import { createRateLimit } from "./rate-limit.js";
 import { ROLE_CODES, ensureSystemRoles } from "./roles.js";
+import { getStagingDemoConfig } from "./staging-demo.js";
 import {
   CSRF_COOKIE,
   CUSTOMER_SESSION_MS,
@@ -485,6 +486,10 @@ authRouter.post("/password/reset", tokenRateLimit, async (request, response) => 
 
   clearAuthCookies(response);
   response.json({ message: "Your password has been reset. Please sign in with your new password." });
+});
+
+authRouter.get("/demo-config", async (_request, response) => {
+  response.json(await getStagingDemoConfig());
 });
 
 authRouter.post("/logout", async (request, response) => {

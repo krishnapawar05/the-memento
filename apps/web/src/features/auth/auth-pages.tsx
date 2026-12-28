@@ -98,6 +98,31 @@ const demoRoles = [
   { label: "Super Admin", slug: "super-admin", endpoint: "/auth/super-admin/login", destination: "/super-admin" },
 ];
 
+type DemoConfig = {
+  enabled: true;
+  label: string;
+  password: string;
+  roles: Array<{
+    label: string;
+    slug: string;
+    email: string;
+    endpoint: string;
+    destination: string;
+  }>;
+};
+
+const localDemoConfig: DemoConfig | null = demoPassword
+  ? {
+      enabled: true,
+      label: "Local development",
+      password: demoPassword,
+      roles: demoRoles.map((role) => ({
+        ...role,
+        email: "demo-" + role.slug + "@memento.test",
+      })),
+    }
+  : null;
+
 function LoginForm({
   endpoint,
   redirectTo,
@@ -118,6 +143,24 @@ function LoginForm({
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [demoConfig, setDemoConfig] = useState<DemoConfig | null>(localDemoConfig);
+
+  useEffect(() => {
+    if (localDemoConfig || staffNotice) return;
+    let active = true;
+    apiRequest<{ enabled: false } | DemoConfig>("/auth/demo-config")
+      .then((data) => {
+        if (active && data.enabled) {
+          setDemoConfig(data);
+        }
+      })
+      .catch(() => {
+        // Keep the standard login form usable even if demo config is unavailable.
+      });
+    return () => {
+      active = false;
+    };
+  }, [staffNotice]);
 
   async function signIn(path: string, destination: string, credentials: { email: string; password: string }) {
     setError("");
@@ -174,26 +217,29 @@ function LoginForm({
       <Button type="submit" disabled={busy}>
         {busy ? "Signing in…" : submitLabel} <ArrowRight size={16} />
       </Button>
-      {demoPassword && !staffNotice && (
+      {demoConfig && !staffNotice && (
         <fieldset className="demo-access" disabled={busy}>
-          <legend className="sr-only">Development demo sign-in</legend>
+          <legend className="sr-only">Demo sign-in</legend>
           <div className="demo-heading">
             <span>Demo login</span>
-            <small>Local development</small>
+            <small>{demoConfig.label}</small>
           </div>
           <div className="demo-roles">
-            {demoRoles.map(role => {
-              const address = "demo-" + role.slug + "@memento.test";
-              return <button key={role.slug} type="button" title={address}
-                onClick={() => void signIn(role.endpoint, role.destination, { email: address, password: demoPassword })}>
+            {demoConfig.roles.map((role) => (
+              <button
+                key={role.slug}
+                type="button"
+                title={role.email}
+                onClick={() => void signIn(role.endpoint, role.destination, { email: role.email, password: demoConfig.password })}
+              >
                 {role.label}
-              </button>;
-            })}
+              </button>
+            ))}
           </div>
           <details>
             <summary>View demo credentials</summary>
-            {demoRoles.map(role => <p key={role.slug}>{role.label} <code>demo-{role.slug}@memento.test</code></p>)}
-            <p>Password <code>{demoPassword}</code></p>
+            {demoConfig.roles.map((role) => <p key={role.slug}>{role.label} <code>{role.email}</code></p>)}
+            <p>Password <code>{demoConfig.password}</code></p>
           </details>
         </fieldset>
       )}

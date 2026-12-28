@@ -31,6 +31,7 @@ import { notificationsManagementRouter, notificationsPublicRouter } from "./modu
 import { analyticsRouter } from "./modules/analytics/router.js";
 import { getRuntimeEnvironment } from "./config/env.js";
 import { runMaintenancePass, startMaintenanceScheduler } from "./jobs/maintenance.js";
+import { ensureStagingDemoAccounts, isStagingDemoEnabled } from "./modules/auth/staging-demo.js";
 import { requireCsrf, requirePermission } from "./modules/access/staff-session.js";
 import { db } from "./db.js";
 import { handleApiError } from "./http/errors.js";
@@ -197,6 +198,11 @@ const server = app.listen(port, host, () =>
 );
 
 const stopMaintenanceScheduler = startMaintenanceScheduler();
+if (isStagingDemoEnabled()) {
+  void ensureStagingDemoAccounts().catch((error: unknown) => {
+    console.error("Staging demo setup failed:", error instanceof Error ? error.message : "Unknown");
+  });
+}
 
 let shuttingDown = false;
 function shutdown(signal: NodeJS.Signals) {
