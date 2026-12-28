@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ArrowUpRight, Heart } from "lucide-react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { ErrorState, LoadingState, EmptyState } from "@/components/shared/feedback";
@@ -60,6 +60,37 @@ function Listing({item, saved, toggle}: {item:Item; saved:boolean; toggle:()=>Pr
   </article>;
 }
 
+const clips = [
+  ["red-thread-portraits", "Two childhood portraits joined by a red thread heart"],
+  ["red-thread-keepsake", "A close look at the raised thread and black frame"],
+] as const;
+
+function TrendingFrame({ item }: { item: Item }) {
+  const playing = useRef<HTMLVideoElement | null>(null);
+  const url = "/shop/products/" + item.slug;
+  return (
+    <section className="trending-frame" aria-labelledby="trending-title">
+      <div className="trending-copy">
+        <h2 className="eyebrow" id="trending-title">Trending products</h2>
+        <h3>{item.name}</h3>
+        <p>Two childhood photos, joined by a single red thread. See the design in two different keepsakes.</p>
+        {item.minPriceMinor !== null && <strong>{formatMoney(item.minPriceMinor, item.currency)}</strong>}
+        <Button asChild><Link to={url}>View frame <ArrowUpRight size={16} /></Link></Button>
+      </div>
+      {clips.map(([stem, label]) => (
+        <video key={stem} controls playsInline preload="none" width="576" height="1024"
+          poster={"/videos/" + stem + ".webp"} src={"/videos/" + stem + ".mp4"}
+          aria-label={label} onPlay={({ currentTarget }) => {
+            if (playing.current !== currentTarget) playing.current?.pause();
+            playing.current = currentTarget;
+          }}>
+          <a href={"/videos/" + stem + ".mp4"}>{label}</a>
+        </video>
+      ))}
+    </section>
+  );
+}
+
 export function Storefront() {
   const [groups,setGroups] = useState<Group[]>();
   const [failed,setFailed] = useState(false);
@@ -107,6 +138,9 @@ export function Storefront() {
   if(failed) return <ErrorState title="Products unavailable" description="Please reload the catalogue." action={<Button onClick={()=>{setFailed(false);setRetry(n=>n+1);}}>Try again</Button>}/>;
   if(!groups) return <LoadingState label="Loading products…"/>;
   if(!groups.length) return <EmptyState title="No products available" description="Please check back later."/>;
+  const trendingFrame = groups.find(g => g.slug === "photo-frames")?.products.find(
+    p => p.slug === "red-thread-black-frame" && p.trending && p.fixture
+  );
   return <div className="shell catalogue">
     <nav aria-label="Product collections" className="category-grid">
       {groups.map(group=><Link key={group.slug} to={"#"+group.slug}>
@@ -115,6 +149,7 @@ export function Storefront() {
       </Link>)}
     </nav>
     {groups.some(group=>group.products.some(p=>p.fixture)) && <p className="preview-note">Development preview · Sample products, prices, discounts and stock</p>}
+    {trendingFrame && <TrendingFrame item={trendingFrame} />}
     {groups.map((group,index)=><section className="collection" key={group.slug} id={group.slug}>
       <div className="store-row">
         <div>{index===0 && <p className="eyebrow">Featured collection</p>}<h2>{group.name}</h2></div>

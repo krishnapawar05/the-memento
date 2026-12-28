@@ -99,7 +99,7 @@ async function verifyBackend() {
   assert.match(stored.message,/Photo mugs\nQuantity 25\nEvent date 2030-10-21/);
   const home = async () => (await api("/storefront",200)).payload.groups.flatMap(g=>g.products);
   const listings = await home();
-  assert.equal(new Set(listings.map(p=>p.id)).size,50);
+  assert.equal(new Set(listings.map(p=>p.id)).size, 55);
   const first = listings[0];
   await db.product.update({where:{id:first.id},data:{status:"DRAFT"}});
   assert.ok(!(await home()).some(p=>p.id===first.id));
@@ -109,7 +109,7 @@ async function verifyBackend() {
   assert.ok(cols.payload.featured.length === 4);
 
   const all = await api("/products?limit=24", 200);
-  assert.equal(all.payload.total, 50);
+  assert.equal(all.payload.total, 55);
   const search = await api("/products?q=heirloom", 200);
   assert.equal(search.payload.items[0].slug, "heirloom-album");
   const filtered = await api("/products?category=photo-frames&material=Solid+Wood&sort=price-asc", 200);

@@ -49,10 +49,10 @@ try {
     await page.locator("main img").evaluateAll(images=>Promise.all(images.map(img=>{img.loading="eager";return img.decode();})));
     if (path === "/") {
       const links = await page.locator(".store-item .item-link").evaluateAll(nodes => nodes.map(node => node.pathname));
-      assert.equal(links.length, 50);
-      assert.equal(new Set(links).size, 50);
-      assert.equal(await page.locator(".store-item img").count(), 50);
-      assert.deepEqual(await page.locator(".collection").evaluateAll(groups => groups.map(g => g.querySelectorAll(".store-item").length)), Array(10).fill(5));
+      assert.equal(links.length, 55);
+      assert.equal(new Set(links).size, 55);
+      assert.equal(await page.locator(".store-item img").count(), 55);
+      assert.deepEqual(await page.locator(".collection").evaluateAll(groups => groups.map(g => g.querySelectorAll(".store-item").length)), [10, ...Array(9).fill(5)]);
       for (const link of links) {
         const detail = await fetch(origin + "/api/v1" + link.replace(/^\/shop/, ""));
         assert.equal(detail.status, 200, link);

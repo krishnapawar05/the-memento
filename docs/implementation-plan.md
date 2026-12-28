@@ -49,3 +49,11 @@ scripts/verify-customer-entry.mjs passed for login, register, signed-out account
 Run npm run demo:enable on the migrated local memento_phase02 database, then npm run dev. On /login or signed-out /account the Customer, Admin and Super Admin buttons call the normal portal endpoints. These are real local privileges. Use only with disposable data and never share or tunnel the development server. The generated shared password is kept in the ignored apps/web/.env.development.local file. Enabling again rotates it. Run npm run demo:disable to remove the setting, deactivate the accounts and revoke sessions while preserving audit history. Do not migrate these accounts to staging or production.
 
 Implementation in apps/api/prisma/demo-accounts.ts, apps/web/vite.config.ts and features/auth/auth-pages.tsx. Verified with node scripts/verify-demo-login.mjs on Vite port 5173 for all roles and eight widths on both pages. Production JS checked for absence of the password and credential disclosure UI.
+
+## Personalised frames extension
+
+The five supplied frame designs extend the original 50 fixtures to 55, with 10 in photo-frames. See apps/api/prisma/seed-catalogue.ts and apps/web/public/images/catalog-*frame-*.webp. The preview uses the existing frame customiser. Dimensions, prices, materials and inventory are illustrative. Confirm image permissions and specifications before commercial publication. Verified the homepage, category and five detail pages at 360, 390, 430, 768, 1024, 1366, 1440 and 1600 px including image decoding and customisation links. Type checking, lint and web build passed.
+
+## Trending product videos
+
+The homepage storefront features the two supplied portrait clips for the existing Red Thread Black Frame fixture when published and marked trending. Both use local poster images, native controls and user-initiated playback. No duplicate SKUs. Confirm publication rights before public release. Verified playback, pause handoff, detail link and overflow at 360, 390, 430, 768, 1024, 1366, 1440 and 1600 px with scripts/verify-trending-videos.mjs.

@@ -151,3 +151,25 @@ body:has(.store-home) .help-grid > div > svg { display:none; }
 .live-offer { margin-top:14px; padding:12px 18px; justify-content:space-between; color:var(--white); background:var(--charcoal); font-size:14px; overflow-wrap:anywhere; }
 .studio-contact { display:grid; gap:8px; font-style:normal; overflow-wrap:anywhere; }
 .studio-contact a { text-decoration:underline; text-underline-offset:4px; }
+
+.trending-frame {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) repeat(2, min(20vw, 14rem));
+  align-items: center;
+  gap: clamp(.65rem, 1.5vw, 1.4rem);
+  margin: 1.25rem 0;
+  padding: clamp(1rem, 2vw, 1.6rem);
+  background: var(--warm-ivory);
+}
+.trending-frame video { display: block; width: 100%; height: auto; aspect-ratio: 9 / 16; background: var(--charcoal); }
+.trending-copy { display: grid; justify-items: start; gap: .75rem; padding-inline: 6%; }
+.trending-copy h2.eyebrow { border-left: 3px solid var(--muted-gold); padding-left: .6rem; font: 650 .71rem/1.5 var(--body-face); letter-spacing: .12em; }
+.trending-copy h3 { font-size: clamp(1.5rem, 3vw, 2.65rem); letter-spacing: -.03em; }
+.trending-copy p { max-width: 40ch; color: var(--muted-foreground); font-size: .93rem; }
+.trending-copy strong { font-size: 1.15rem; }
+@media (max-width: 700px) {
+  .trending-frame { grid-template-columns: repeat(2, minmax(0,1fr)); }
+  .trending-copy { grid-column: 1/-1; grid-template-columns: 1fr auto; align-items: center; padding: 0; gap: .55rem; }
+  .trending-copy :is(h2,h3,p) { grid-column: 1/-1; }
+  .trending-copy p { font-size: .85rem; }
+}

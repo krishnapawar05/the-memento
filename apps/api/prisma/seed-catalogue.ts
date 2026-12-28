@@ -305,10 +305,37 @@ for (const [group, photo, name, size, material, price] of additions) {
     }],
   });
 }
+// Supplied design examples. Commercial specifications are preview fixtures.
+const customFrames = [
+  ["doomsday-figure-frame","Doomsday Figure Frame","A black shadow box pairs two miniature figures with an Avengers portrait.",1899,8,10,"Black"],
+  ["marvel-comic-frame","Marvel Comic Frame","A landscape frame with bold character portraits against a monochrome comic strip.",1299,10,8,"Black"],
+  ["red-thread-natural-frame","Red Thread Natural Frame","A looping red heart connects two childhood photos in a light wood-tone frame.",1199,8,10,"Natural"],
+  ["red-thread-black-frame","Red Thread Black Frame","Two black-and-white childhood portraits joined by a red thread heart in a black frame.",1199,8,10,"Black"],
+  ["rose-bouquet-frame","Rose Bouquet Frame","A ribbon-tied bouquet of dried roses sits alongside a photo, a date and a personal note.",1699,8,10,"Black"],
+] as const;
+for (const [slug, name, description, price, width, height, colour] of customFrames) {
+  const size = width + "×" + height + " in";
+  products.push({
+    trending: slug === "red-thread-black-frame",
+    slug, name, description, category: "photo-frames", images: ["catalog-" + slug],
+    subtitle: "Customised frame · " + colour, tags: ["frame", "customised", "gift", colour],
+    customisable: true,
+    customConfig: { templateStyle: "frame", requiresPhoto: true, printAreaLabel: "Photo area" },
+    variants: [{
+      sku: "MEM-" + slug.toUpperCase(), label: size + " · " + colour, size, material: "Wood",
+      colour, colourHex: colour === "Black" ? "#171717" : "#E8DED2",
+      priceMinor: price * 100, onHand: 10, printWidthPx: width * 150, printHeightPx: height * 150,
+    }],
+  });
+}
 const categories = collections.map(([slug, title], i) =>
   [slug, title, "Personalise your " + title.toLowerCase() + ".", "catalog-" + i + "-5"] as const);
 const assets = [
-  ...products.map(p => [p.images[0]!, p.name, 480, 480, [240,480]] as const),
+  ...products.map(p => {
+    const widths = customFrames.some(([slug]) => slug === p.slug) ? [240,480,960] : [240,480];
+    const size = widths[widths.length - 1]!;
+    return [p.images[0]!, p.name, size, size, widths] as const;
+  }),
   ...categories.map(([,name,,stem]) => [stem, name, 480, 480, [240,480]] as const),
 ];
 
@@ -360,7 +387,7 @@ async function seed() {
         }
         const product = await tx.product.upsert({
           where: { slug: prod.slug },
-          update: {},
+          update: prod.slug === "red-thread-black-frame" ? { trending: true } : {},
           create: {
             slug: prod.slug,
             name: prod.name,
@@ -431,7 +458,7 @@ async function seed() {
     { timeout: 30000 },
   );
 
-  console.info("Seeded development catalogue fixtures (10 collections, 50 products).");
+  console.info("Seeded development catalogue fixtures (" + categories.length + " collections, " + products.length + " products).");
 }
 
 seed()

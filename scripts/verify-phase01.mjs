@@ -83,14 +83,14 @@ try {
     const groups = (await (await fetch(origin+"/api/v1/storefront")).json()).groups;
     const products = groups.flatMap(group=>group.products);
     assert.equal(groups.length,10);
-    assert.ok(groups.every(group=>group.products.length===5));
-    assert.equal(products.length,50);
-    for (const field of ["id","slug","name"]) assert.equal(new Set(products.map(p=>p[field])).size,50);
-    assert.equal(new Set(products.map(p=>p.image.asset.stem)).size,50);
-    assert.equal(await page.locator(".store-item").count(),50);
+    assert.ok(groups.every(group=>group.products.length === (group.slug === "photo-frames" ? 10 : 5)));
+    assert.equal(products.length, 55);
+    for (const field of ["id","slug","name"]) assert.equal(new Set(products.map(p=>p[field])).size, 55);
+    assert.equal(new Set(products.map(p=>p.image.asset.stem)).size, 55);
+    assert.equal(await page.locator(".store-item").count(), 55);
     assert.deepEqual(await page.locator(".item-link").evaluateAll(links=>links.map(a=>a.getAttribute("href"))),products.map(p=>"/shop/products/"+p.slug));
-    assert.equal(await page.locator(".save-item").count(),50);
-    assert.equal(await page.locator(".buy").count(),50);
+    assert.equal(await page.locator(".save-item").count(), 55);
+    assert.equal(await page.locator(".buy").count(), 55);
     if (width===1440) {
       const skus = new Set();
       for(const item of products) {
