@@ -2,8 +2,7 @@
 
 **Date:** 2026-12-28  
 **Database:** PostgreSQL (via Prisma ORM `^6.19.0`)  
-**Schema Source of Truth:** [schema.prisma](file:///c:/Users/Krishna%20Pawar/Desktop/B2World/Project%20-%202/apps/api/prisma/schema.prisma) (**75 models**, **12 applied migrations**)  
-**Full Field Reference:** [DATA_DICTIONARY.md](file:///c:/Users/Krishna%20Pawar/Desktop/B2World/Project%20-%202/docs/DATA_DICTIONARY.md)
+**Schema Source of Truth:** [schema.prisma](../apps/api/prisma/schema.prisma) (**75 models**, **12 applied migrations**)
 
 ---
 

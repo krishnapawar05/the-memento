@@ -61,7 +61,7 @@ Representative rights-cleared local preview assets bundled in `apps/web/public/i
 | **Canvas Wall Art** | **Photo Mugs** | **Pre-Wedding Portfolio** |
 | ![Canvas Wall Art](apps/web/public/images/canvas-768.webp) | ![Photo Mug](apps/web/public/images/mug-768.webp) | ![Pre-Wedding Portfolio](apps/web/public/images/pre-wedding-768.webp) |
 
-> **Note:** Development imagery and 50-product catalogue fixtures are clearly labelled. Final B2World-approved product photography, legal copy, pricing, and brand assets are tracked under [docs/decisions.md](docs/decisions.md).
+> **Note:** Development imagery and 50-product catalogue fixtures are clearly labelled. Final B2World-approved product photography, legal copy, pricing, and brand assets are pending sign-off (tracked in [docs/prd-requirement-tracker.md](docs/prd-requirement-tracker.md)).
 
 ---
 
@@ -371,7 +371,7 @@ node scripts/verify-store-preview.mjs
 npm run test:phase03   # … through test:phase13
 ```
 
-- **Regression summary (Phase 14):** `test:phase03` through `test:phase13` all **passed (`exit 0`)** against real PostgreSQL + Playwright Chromium + axe WCAG 2 A/AA across all 8 mandatory widths (`360–1600 px`). `test:phase01` and `test:phase02` carry stale placeholder assertions for routes later replaced by real modules (documented in [docs/phase-14.md](docs/phase-14.md)).
+- **Regression summary:** `test:phase03` through `test:phase13` all **passed (`exit 0`)** against real PostgreSQL + Playwright Chromium + axe WCAG 2 A/AA across all 8 mandatory widths (`360–1600 px`). `test:phase01` and `test:phase02` carry older placeholder assertions for routes later replaced by real modules.
 - Browser scripts use installed Chrome/Edge or the path supplied via `BROWSER_PATH`.
 - **Dependency audit note:** `npm audit --omit=dev` flagged 5 high-severity advisories requiring breaking major upgrades (`zod` v4, `prisma` v8 CLI) — scheduled for staging cycle; runtime JSON limits and Zod `.max()` bounds mitigate request exhaustion.
 
@@ -404,7 +404,7 @@ All application phases (**00–14**) plus the **R2 50-product storefront revisio
 | **Redis / WAF Rate Limiting** | In-memory active — multi-node pending | Required before running >1 app replica |
 | **GA4 & Contact Info (`D14`)** | Ready — IDs/values pending | `VITE_GA4_MEASUREMENT_ID`, `VITE_WHATSAPP_NUMBER`, Admin Website Settings |
 | **Legal, Domain & Rates (`D05`, `D06`, `D09`, `D15`)** | Drafts/defaults live — sign-off pending | Official policy copy, final shipping/tax/coin rates, replace `THE_MEMENTO_DOMAIN_PENDING` in `robots.txt`/`sitemap.xml` |
-| **Governance Decisions (`D01`–`D16`)** | Pending B2World confirmation | Tracked in [docs/decisions.md](docs/decisions.md) |
+| **Governance Decisions (`D01`–`D16`)** | Pending B2World confirmation | Tracked in [docs/prd-requirement-tracker.md](docs/prd-requirement-tracker.md) |
 
 ---
 
@@ -412,17 +412,8 @@ All application phases (**00–14**) plus the **R2 50-product storefront revisio
 
 | Document | Description |
 | --- | --- |
-| [docs/architecture.md](docs/architecture.md) | Technical architecture & module boundaries |
-| [docs/database-design.md](docs/database-design.md) | Database schema, constraints & transaction boundaries |
+| [docs/DATABASE_DESIGN.md](docs/DATABASE_DESIGN.md) | Database schema, ER diagrams & constraints |
 | [docs/api-specifications.md](docs/api-specifications.md) | REST API contracts & error protocol |
-| [docs/sitemap.md](docs/sitemap.md) | Customer, Admin & Super Admin sitemap |
-| [docs/role-permissions.md](docs/role-permissions.md) | RBAC permission matrix |
-| [docs/ui-ux-guidelines.md](docs/ui-ux-guidelines.md) | Brand palette, typography & UX standards |
-| [docs/wireframes.md](docs/wireframes.md) | Major page wireframes |
-| [docs/integrations.md](docs/integrations.md) | Third-party integration requirements & credentials |
-| [docs/decisions.md](docs/decisions.md) | Open B2World decisions (`D01`–`D16`) |
-| [docs/implementation-plan.md](docs/implementation-plan.md) | Feature-wise roadmap & development approach |
-| [docs/prd-requirement-tracker.md](docs/prd-requirement-tracker.md) | Full PRD requirement traceability matrix |
-| [docs/deployment-guide.md](docs/deployment-guide.md) | Deployment, security, backups & Render runbook |
-| [docs/storefront-50.md](docs/storefront-50.md) & [docs/storefront-revision.md](docs/storefront-revision.md) | R2 50-product storefront & preview revisions |
-| [docs/phase-01.md](docs/phase-01.md) … [docs/phase-14.md](docs/phase-14.md) | Phase-by-phase implementation & verification reports |
+| [docs/SECURITY.md](docs/SECURITY.md) | Application security controls & headers |
+| [docs/deployment-guide.md](docs/deployment-guide.md) | Render deployment, env vars, webhooks & backups |
+| [docs/prd-requirement-tracker.md](docs/prd-requirement-tracker.md) | PRD requirement traceability matrix |
