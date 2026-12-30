@@ -1,5 +1,5 @@
 import { useSiteSettings } from "./site-settings";
-import { Headphones, Truck } from "lucide-react";
+import { Star } from "lucide-react";
 import { apiRequest } from "@/features/auth/api";
 import { useAuth } from "@/features/auth/auth-context";
 import { readGuestCart, type CartDto } from "@/features/commerce/api";
@@ -77,7 +77,7 @@ function StoreSearch() {
       onFocus={() => setOpen(true)}
       onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget)) setOpen(false); }}
       onKeyDown={event => { if (event.key === "Escape") { inputRef.current?.focus(); setOpen(false); } }}>
-      <button aria-label="Search"><Search size={19}/></button>
+      <button type="button" onClick={()=>inputRef.current?.focus()} aria-label="Search"><Search size={19}/></button>
       <input ref={inputRef} name="q" type="search" aria-label="Search products" placeholder="Search products & services"
         autoComplete="off" maxLength={100} value={query} onChange={event => { setOpen(true); setQuery(event.target.value); }} />
       {open && term && (
@@ -157,30 +157,37 @@ function MobileMenu() {
 }
 
 export function Header() {
+  const { pathname } = useLocation();
   const announcement = useSiteSettings()?.announcement;
   return (
     <header className="site-header store-header">
-      {announcement && (
-        <div className="site-announcement" role="status">
-          <div className="shell">{announcement}</div>
-        </div>
-      )}
+      <div className="site-announcement">
+        {announcement || <><Link to="/studio"><Star size={12} fill="currentColor"/> AI Product Studio</Link>
+          <Link to="/account/orders">Track order</Link><Link to="/contact">Help</Link></>}
+      </div>
       <div className="shell header-inner">
         <MobileMenu />
-        <StoreSearch />
         <Wordmark />
+        <nav aria-label="Shop by category" className="shopping-nav">
+          <Link to="/shop?collection=newArrival">New arrivals</Link>
+          <Link to="/shop/category/photo-frames">Frames</Link>
+          <Link to="/shop/category/photo-albums">Albums</Link>
+          <Link to="/shop/category/personalised-gifts">Gifts</Link>
+          <Link to="/#bulk">Bulk orders</Link>
+        </nav>
         <div className="header-actions">
-          <Link to="/account/orders" className="icon-link service-action" aria-label="Track orders" title="Track orders"><Truck size={19}/></Link>
-          <Link to="/contact" className="icon-link service-action" aria-label="Support" title="Support"><Headphones size={19}/></Link>
+          <div className="mode-switch">
+            <Link className={pathname.startsWith("/photography") ? "" : "selected"} to="/shop">Shop</Link>
+            <Link className={pathname.startsWith("/photography") ? "selected" : ""} to="/photography">Photography</Link>
+          </div>
+          <StoreSearch />
           {utilityLinks.map(({ label, to, Icon }) => (
             <Link key={to} to={to} className={"icon-link header-" + label.toLowerCase()} title={label}>
               <Icon size={20}/><span className="sr-only">{label}</span>{label === "Cart" && <CartCount/>}
             </Link>
           ))}
         </div>
-        <nav aria-label="Shop by category" className="shopping-nav">
-          {shopLinks.map(([label,to]) => <Link to={to} key={to}>{label}</Link>)}
-        </nav>
+
       </div>
     </header>
   );

@@ -50,6 +50,9 @@ export function ProductCard({
         <Link to={`/shop/products/${product.slug}`} className="media-tile shop-card-image">
           {product.image && <ProductAssetImage asset={product.image.asset} alt={product.image.alt} />}
         </Link>
+        {product.minPriceMinor !== null && product.compareAtPriceMinor && product.compareAtPriceMinor > product.minPriceMinor ? (
+          <span className="price-flag">{Math.floor(100*(1-product.minPriceMinor/product.compareAtPriceMinor))}% off</span>
+        ) : null}
         {onToggleWishlist && (
           <button
             type="button"
@@ -85,6 +88,12 @@ export function ProductCard({
         </p>
       </Link>
 
+      <div className="quick-actions">
+        <Link className="size-choice" to={"/shop/products/"+product.slug} aria-label={(product.variantSummary.sizes[0] || "Info")+" · See sizes for "+product.name}>{product.variantSummary.sizes[0] || "Info"}</Link>
+        <Link className="buy" to={"/shop/products/"+product.slug+(product.customisable && product.stockState !== "out_of_stock" ? "/customise" : "")}>
+          {product.stockState === "out_of_stock" ? "View details" : product.customisable ? "Customise" : "View options"}
+        </Link>
+      </div>
       {onToggleCompare && (
         <label className="shop-compare-check">
           <input

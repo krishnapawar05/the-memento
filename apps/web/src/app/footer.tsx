@@ -1,6 +1,6 @@
 import { useSiteSettings } from "./site-settings";
 import { useState, type FormEvent } from "react";
-import { ArrowRight, Headphones, Mail } from "lucide-react";
+import { ArrowRight } from "lucide-react";
 import { Link } from "react-router-dom";
 import { Notification } from "@/components/shared/feedback";
 import { Button } from "@/components/ui/button";
@@ -44,14 +44,7 @@ function HelpAndNewsletter() {
     <section className="help-section" aria-label="Support and newsletter">
       <div className="shell help-grid">
         <div>
-          <Headphones size={24} />
-          <h2>How can we help?</h2>
-          <p>Find help with photography services, personalisation and orders.</p>
-          <Link to="/contact" className="text-link">Contact & support <ArrowRight size={17} /></Link>
-        </div>
-        <div>
-          <Mail size={24} />
-          <h2>Offers & updates</h2>
+          <h2>Subscribe to our emails</h2>
           <p>Get new arrivals and offers by email.</p>
           <form onSubmit={subscribe} className="newsletter-form">
             <FormField id="newsletter-email" label="Email address">
@@ -60,14 +53,14 @@ function HelpAndNewsletter() {
                 type="email"
                 name="email"
                 autoComplete="email"
-                placeholder="you@example.com"
+                placeholder="Email address"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 required
               />
             </FormField>
             <Button type="submit" variant="outline" disabled={busy}>
-              {busy ? "Saving…" : "Subscribe"} <ArrowRight size={16} />
+              <span className="sr-only">{busy ? "Saving…" : "Subscribe"}</span> <ArrowRight size={16} />
             </Button>
           </form>
           {error && <Notification tone="error">{error}</Notification>}
@@ -90,16 +83,14 @@ export function Footer() {
           <div className="footer-grid">
             <div className="footer-brand">
               <Wordmark />
-              <p>Photography, personalised keepsakes and gifts from B2World.</p>
+              <Link to="/contact" className="text-link">Contact & support</Link>
               {hasApprovedContact ? (
                 <p className="footer-fixture">
                   {[settings?.supportEmail, settings?.supportPhone, settings?.studioAddress, settings?.businessHours]
                     .filter(Boolean)
                     .join(" · ")}
                 </p>
-              ) : (
-                <p className="footer-fixture">Development preview. Studio contact details are pending approval.</p>
-              )}
+              ) : null}
             </div>
             {footerGroups.map((group) => (
               <nav key={group.title} aria-label={group.title + " footer links"}>

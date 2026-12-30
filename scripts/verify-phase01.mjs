@@ -64,7 +64,7 @@ try {
   assert.equal((await missingApi.json()).error.code, "NOT_FOUND");
   assert.equal((await fetch(origin + "/images/missing.webp")).status, 404);
 
-  browser = await chromium.launch({ executablePath, headless: true });
+  browser = await chromium.launch({args:process.env.MEMENTO_SOFTWARE_RENDERING ? ["--disable-gpu"] : [], executablePath, headless: true });
   for (const width of widths) {
     const context = await browser.newContext({
       viewport: { width, height: 900 }, reducedMotion: "reduce",
@@ -113,6 +113,11 @@ try {
     await page.getByRole("button",{name:"Next banner"}).click();
     await page.locator(".category-grid a").nth(3).click();
     assert.equal(new URL(page.url()).hash,"#photo-mugs");
+    await page.locator(".category-grid a[aria-current=true]").waitFor();
+    assert.equal(await page.locator(".store-item").count(),groups.find(g=>g.slug==="photo-mugs").products.length);
+    await page.locator(".all-products").click();
+    await page.locator(".store-item").nth(products.length-1).waitFor();
+    assert.equal(await page.locator(".store-item").count(),products.length);
     await page.getByRole("button",{name:"Add to Cart"}).first().click();
     await page.locator(".header-cart small").filter({hasText:"1"}).waitFor();
     await page.getByRole("button",{name:"Request a quote"}).click();

@@ -15,6 +15,7 @@ import "@/styles/marketing.css";
 import "@/styles/admin.css";
 import "@/styles/store.css";
 import "@/styles/retail.css";
+import "@/styles/campaign.css";
 import { App } from "@/app/app";
 
 const root = document.getElementById("root");

@@ -21,7 +21,7 @@ try {
     const result = await (await fetch(origin+"/api/v1/products?"+query)).json();
     assert.ok(result.items.length > 0,query);
   }
-  browser = await chromium.launch({channel:"chrome"});
+  browser = await chromium.launch({args:process.env.MEMENTO_SOFTWARE_RENDERING ? ["--disable-gpu"] : [],channel:"chrome"});
   await verifyCarousel(browser);
   const page = await browser.newPage({reducedMotion:"reduce"});
   page.setDefaultTimeout(15000);
