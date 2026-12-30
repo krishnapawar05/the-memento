@@ -14,9 +14,9 @@ type RemoteBanner = {
 };
 
 const defaultSlides = [
-  ["Personalised photo frames", "Moments Worth", "Keeping", "Frame your favourite photos or turn them into gifts for the people in them.", "Shop photo frames", "#photo-frames", "Oak frames and prints with family and wedding photographs"],
-  ["The wedding collection", "Celebrate Your", "Forever", "From the first look to the final dance, tell your story in a personalised wedding album.", "Explore wedding albums", "#photo-albums", "Lay-flat Indian wedding album with prints and wrapped keepsakes"],
-  ["Gifts for every guest", "Make Every", "Celebration Personal", "Create photo gifts and matching return gifts for your whole guest list.", "Plan a bulk order", "#bulk", "Photo mugs, framed keepsakes and ribbon-wrapped wedding gifts"],
+  ["Personalised photo frames", "Moments Worth", "Keeping", "Turn a favourite photo into a frame of your own.", "Shop photo frames", "#photo-frames", "Oak frames and prints with family and wedding photographs"],
+  ["The wedding collection", "Celebrate Your", "Forever", "Tell your wedding story in a custom album.", "Explore wedding albums", "#photo-albums", "Lay-flat Indian wedding album with prints and wrapped keepsakes"],
+  ["Gifts for every guest", "Make Every", "Celebration Personal", "Personalised return gifts for every guest.", "Plan a bulk order", "#bulk", "Photo mugs, framed keepsakes and ribbon-wrapped wedding gifts"],
 ] as const;
 
 export function Banner() {
@@ -65,7 +65,7 @@ export function Banner() {
     setIndex((i+slides.length)%slides.length);
   }
   const [,,,,,,alt] = slides[index] ?? defaultSlides[0];
-  return <section className="banner shell" aria-label="Product highlights" aria-roledescription="carousel"
+  return <section className="banner" aria-label="Product highlights" aria-roledescription="carousel"
     onMouseEnter={() => setHover(true)} onMouseLeave={() => setHover(false)}
     onFocus={event => { if (event.target.matches(":focus-visible") && !event.target.hasAttribute("data-rotation")) setPlaying(false); }}
     onTouchStart={event => { start.current = event.touches[0]?.clientX ?? null; }}
@@ -87,7 +87,7 @@ export function Banner() {
     <div className="banner-art">
       <img alt={alt} width={1500} height={750} fetchPriority="high" decoding="async" src={"/images/banner"+index+"-900.webp"}
         srcSet={[480,900,1500].map(w => "/images/banner"+index+"-"+w+".webp "+w+"w").join(", ")}
-        sizes="(max-width:700px) 95vw, 55vw"/>
+        sizes="(max-width:700px) 100vw, 65vw"/>
       <div className="slide-control">
         <button data-rotation aria-label={playing ? "Pause slideshow" : "Play slideshow"} onClick={()=>{setHover(false);setPlaying(!playing);}}>{playing ? <Pause size={15}/> : <Play size={15}/>}</button>
         <button aria-label="Previous banner" onClick={()=>select(index-1)}><ChevronLeft size={19}/></button>

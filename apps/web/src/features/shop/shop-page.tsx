@@ -163,35 +163,29 @@ export function ShopPage() {
   const showCollections = !category && !q && !collection && !size && !colour && !material && !minPrice && !maxPrice && page === 1;
 
   return (
-    <div className="shell shop-page">
+    <div className="shell shop-page product-listing">
       <Breadcrumbs current={activeCategory ? activeCategory.name : "Shop"} />
       <header className="photo-intro">
-        <p className="eyebrow">The keepsake shop</p>
-        <h1>{activeCategory ? activeCategory.name : "Objects made to last."}</h1>
-        <p className="photo-description">
-          {activeCategory
-            ? activeCategory.description
-            : "Frames, heirloom albums, fine-art canvases and personalised gifts made for real photographs."}
-        </p>
+        <h1>{activeCategory?.name ?? (q ? "Results for “" + q + "”" : "All products")}</h1>
+        {activeCategory?.description && <p className="photo-description">{activeCategory.description}</p>}
         {data?.items.some((item) => item.fixture) && (
-          <p className="sample-note">Sample products and example pricing — final catalogue approval pending.</p>
+          <p className="sample-note">Preview · Sample products and prices</p>
         )}
       </header>
 
       <div className="shop-search-row">
-        <form onSubmit={submitSearch} className="shop-search-form" role="search">
-          <label htmlFor="shop-search" className="sr-only">Search products</label>
-          <Input
-            id="shop-search"
-            type="search"
-            placeholder="Search frames, albums, canvases, gifts…"
-            value={searchInput}
-            onChange={(e) => setSearchInput(e.target.value)}
-          />
-          <Button type="submit">
-            <Search size={16} aria-hidden="true" /> Search
-          </Button>
-        </form>
+        {showCollections && collections && (collections.trending.length > 0 || collections.newArrivals.length > 0) && (
+          <section className="shop-collections" aria-labelledby="collections-title">
+            <h2 className="sr-only" id="collections-title">Explore collections</h2>
+            <div className="collection-links">
+              <button type="button" onClick={() => updateParam("collection", "featured")}>Featured</button>
+              <button type="button" onClick={() => updateParam("collection", "trending")}>Trending</button>
+              <button type="button" onClick={() => updateParam("collection", "bestSeller")}>Best sellers</button>
+              <button type="button" onClick={() => updateParam("collection", "newArrival")}>New arrivals</button>
+              <button type="button" onClick={() => updateParam("collection", "customisable")}>Customisable</button>
+            </div>
+          </section>
+        )}
         <div className="shop-sort-wrap">
           <label htmlFor="shop-sort">Sort</label>
           <select
@@ -218,38 +212,7 @@ export function ShopPage() {
         </Button>
       </div>
 
-      <nav className="category-nav photo-filters" aria-label="Product categories">
-        <Link
-          to="/shop"
-          className={!category ? "chip-active" : undefined}
-        >
-          All keepsakes
-        </Link>
-        {categories.map((cat) => (
-          <Link
-            key={cat.slug}
-            to={`/shop/category/${cat.slug}`}
-            className={category === cat.slug ? "chip-active" : undefined}
-          >
-            {cat.name}
-          </Link>
-        ))}
-      </nav>
-
       {notice && <Notification>{notice} {!user && <Link className="text-link" to="/login">Sign in</Link>}</Notification>}
-
-      {showCollections && collections && (collections.trending.length > 0 || collections.newArrivals.length > 0) && (
-        <section className="shop-collections" aria-labelledby="collections-title">
-          <SectionHeading id="collections-title" label="Curated" title="Explore collections" />
-          <div className="collection-links">
-            <button type="button" onClick={() => updateParam("collection", "featured")}>Featured</button>
-            <button type="button" onClick={() => updateParam("collection", "trending")}>Trending</button>
-            <button type="button" onClick={() => updateParam("collection", "bestSeller")}>Best sellers</button>
-            <button type="button" onClick={() => updateParam("collection", "newArrival")}>New arrivals</button>
-            <button type="button" onClick={() => updateParam("collection", "customisable")}>Customisable</button>
-          </div>
-        </section>
-      )}
 
       <div className="shop-layout">
         <aside className={`shop-filters${filtersOpen ? " shop-filters-open" : ""}`} aria-label="Product filters">
@@ -257,6 +220,37 @@ export function ShopPage() {
             <h2>Filters</h2>
             <button type="button" className="text-link" onClick={clearFilters}>Clear all</button>
           </div>
+
+          <form onSubmit={submitSearch} className="shop-search-form" role="search" aria-label="Filter products">
+            <label htmlFor="shop-search" className="sr-only">Search products</label>
+            <Input
+              id="shop-search"
+              type="search"
+              placeholder="Search within results"
+              value={searchInput}
+              onChange={(e) => setSearchInput(e.target.value)}
+            />
+            <Button type="submit">
+              <Search size={16} aria-hidden="true" /> Search
+            </Button>
+          </form>
+          <nav className="category-nav photo-filters" aria-label="Product categories">
+            <Link
+              to="/shop"
+              className={!category ? "chip-active" : undefined}
+            >
+              All keepsakes
+            </Link>
+            {categories.map((cat) => (
+              <Link
+                key={cat.slug}
+                to={`/shop/category/${cat.slug}`}
+                className={category === cat.slug ? "chip-active" : undefined}
+              >
+                {cat.name}
+              </Link>
+            ))}
+          </nav>
 
           <fieldset>
             <legend>Collection</legend>

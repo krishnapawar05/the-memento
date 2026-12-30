@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
 import { ArrowUpRight, Heart } from "lucide-react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { ErrorState, LoadingState, EmptyState } from "@/components/shared/feedback";
@@ -144,20 +144,21 @@ export function Storefront() {
   return <div className="shell catalogue">
     <nav aria-label="Product collections" className="category-grid">
       {groups.map(group=><Link key={group.slug} to={"#"+group.slug}>
-        <ProductAssetImage asset={group.cover} alt="" sizes="114px"/>
+        <ProductAssetImage asset={group.cover} alt="" sizes="(max-width:700px) 100px, 150px"/>
         {shortNames[group.slug] ?? group.name}
       </Link>)}
     </nav>
-    {groups.some(group=>group.products.some(p=>p.fixture)) && <p className="preview-note">Development preview · Sample products, prices, discounts and stock</p>}
-    {trendingFrame && <TrendingFrame item={trendingFrame} />}
-    {groups.map((group,index)=><section className="collection" key={group.slug} id={group.slug}>
+    {groups.some(group=>group.products.some(p=>p.fixture)) && <p className="preview-note">Preview · Sample products, prices and stock</p>}
+    {groups.map((group,index)=><Fragment key={group.slug}><section className="collection" id={group.slug}>
       <div className="store-row">
-        <div>{index===0 && <p className="eyebrow">Featured collection</p>}<h2>{group.name}</h2></div>
+        <div><h2>{group.name}</h2></div>
         <Link to={"/shop/category/"+group.slug}>View all <ArrowUpRight size={16}/></Link>
       </div>
       <div className="store-grid">
         {group.products.map(item=><Listing key={item.id} item={item} saved={saved.includes(item.id)} toggle={()=>toggle(item.id)}/>)}
       </div>
-    </section>)}
+    </section>
+    {index === 0 && trendingFrame && <TrendingFrame item={trendingFrame} />}
+    </Fragment>)}
   </div>;
 }

@@ -4,11 +4,9 @@ import { apiRequest } from "@/features/auth/api";
 import { useAuth } from "@/features/auth/auth-context";
 import { readGuestCart, type CartDto } from "@/features/commerce/api";
 import { useEffect, useRef, useState } from "react";
-import { ArrowRight, ChevronDown, Heart, Menu, Search, ShoppingBag, UserRound } from "lucide-react";
+import { ArrowRight, Heart, Menu, Search, ShoppingBag, UserRound } from "lucide-react";
 import { Link, NavLink, useLocation } from "react-router-dom";
 import { Dialog, DialogClose, DialogPanel, DialogTrigger } from "@/components/ui/dialog";
-import { Dropdown, DropdownItem, DropdownPanel, DropdownTrigger } from "@/components/ui/dropdown";
-import { FormField, Input } from "@/components/ui/forms";
 import { EmptyState, LoadingState } from "@/components/shared/feedback";
 import { mainNavigation } from "./navigation";
 
@@ -24,10 +22,11 @@ const utilityLinks = [
 
 type SearchResult = { title: string; href: string; group: string };
 
-function SearchDialog() {
+function StoreSearch() {
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<SearchResult[]>([]);
   const [searching, setSearching] = useState(false);
+  const [open, setOpen] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
   const term = query.trim();
 
@@ -74,32 +73,27 @@ function SearchDialog() {
   }, [term]);
 
   return (
-    <Dialog onOpenChange={(open) => { if (!open) { setQuery(""); setResults([]); } }}>
-      <DialogTrigger className="icon-link" aria-label="Search"><Search size={20}/></DialogTrigger>
-      <DialogPanel title="Search" initialFocus={inputRef} description="Search live photography services and personalised keepsakes.">
-        <FormField id="site-search" label="Search services and keepsakes">
-          <Input ref={inputRef} id="site-search" type="search" value={query} placeholder="Try photo albums, wedding or canvas" onChange={(event) => setQuery(event.target.value)} />
-        </FormField>
-        {term && (
-          <div className="search-results" aria-live="polite">
-            {searching ? (
-              <LoadingState label="Searching…" />
-            ) : results.length ? (
-              <ul>{results.map((item) => (
-                <li key={item.href}>
-                  <DialogClose asChild>
-                    <Link to={item.href}>
-                      <span>{item.title}</span>
-                      <ArrowRight size={16} />
-                    </Link>
-                  </DialogClose>
-                </li>
-              ))}</ul>
-            ) : <EmptyState title="No matches" description="Try weddings, portraits, frames, albums or mugs." />}
-          </div>
-        )}
-      </DialogPanel>
-    </Dialog>
+    <form action="/shop" role="search" className="store-search"
+      onFocus={() => setOpen(true)}
+      onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget)) setOpen(false); }}
+      onKeyDown={event => { if (event.key === "Escape") { inputRef.current?.focus(); setOpen(false); } }}>
+      <button aria-label="Search"><Search size={19}/></button>
+      <input ref={inputRef} name="q" type="search" aria-label="Search products" placeholder="Search products & services"
+        autoComplete="off" maxLength={100} value={query} onChange={event => { setOpen(true); setQuery(event.target.value); }} />
+      {open && term && (
+        <div className="search-results" aria-live="polite">
+          {searching ? <LoadingState label="Searching…" /> : results.length ? (
+            <ul>{results.map(item => (
+              <li key={item.href}>
+                <Link to={item.href} onClick={() => { setOpen(false); setQuery(""); }}>
+                  <span>{item.title}</span><ArrowRight size={16}/>
+                </Link>
+              </li>
+            ))}</ul>
+          ) : <EmptyState title="No matches" description="Try frames, albums or weddings." />}
+        </div>
+      )}
+    </form>
   );
 }
 
@@ -163,11 +157,9 @@ function MobileMenu() {
 }
 
 export function Header() {
-  const { pathname } = useLocation();
-  const storefront = ["/", "/login", "/register", "/forgot-password", "/reset-password", "/verify-email", "/account"].includes(pathname) || pathname.startsWith("/account/");
   const announcement = useSiteSettings()?.announcement;
   return (
-    <header className={storefront ? "site-header store-header" : "site-header"}>
+    <header className="site-header store-header">
       {announcement && (
         <div className="site-announcement" role="status">
           <div className="shell">{announcement}</div>
@@ -175,40 +167,20 @@ export function Header() {
       )}
       <div className="shell header-inner">
         <MobileMenu />
+        <StoreSearch />
         <Wordmark />
-        {storefront && <form action="/shop" role="search" className="store-search">
-          <input name="q" type="search" aria-label="Search products" placeholder="Search frames, albums & gifts" maxLength={100}/>
-          <button aria-label="Search"><Search size={19}/></button>
-        </form>}
-        {storefront ? <nav aria-label="Shop by category" className="shopping-nav">
-          {shopLinks.map(([label,to]) => <Link to={to} key={to}>{label}</Link>)}
-        </nav> : <nav className="desktop-nav" aria-label="Main navigation">
-          <ul className="flex items-center">
-            {mainNavigation.map((item) => (
-              <li key={item.to} className="nav-entry">
-                <NavLink to={item.to} end={item.to === "/"} className="nav-link">{item.to === "/shop" ? "All products" : item.label}</NavLink>
-                {"children" in item && (
-                  <Dropdown>
-                    <DropdownTrigger className="nav-trigger" aria-label={item.label + " links"}><ChevronDown size={13} /></DropdownTrigger>
-                    <DropdownPanel align="start">
-                      {item.children.map((child) => <DropdownItem key={child.to} asChild><Link to={child.to}>{child.label}</Link></DropdownItem>)}
-                    </DropdownPanel>
-                  </Dropdown>
-                )}
-              </li>
-            ))}
-          </ul>
-        </nav>}
         <div className="header-actions">
-          {storefront && <>
-            <Link to="/account/orders" className="icon-link service-action"><Truck size={20}/>Track orders</Link>
-            <Link to="/contact" className="icon-link service-action"><Headphones size={20}/>Support</Link>
-          </>}
-          {!storefront && <SearchDialog />}
+          <Link to="/account/orders" className="icon-link service-action" aria-label="Track orders" title="Track orders"><Truck size={19}/></Link>
+          <Link to="/contact" className="icon-link service-action" aria-label="Support" title="Support"><Headphones size={19}/></Link>
           {utilityLinks.map(({ label, to, Icon }) => (
-            <Link key={to} to={to} className={"icon-link header-" + label.toLowerCase()} aria-label={storefront && label==="Cart" ? undefined : label}><Icon size={20} />{storefront && <span>{label}</span>}{storefront && label === "Cart" && <CartCount/>}</Link>
+            <Link key={to} to={to} className={"icon-link header-" + label.toLowerCase()} title={label}>
+              <Icon size={20}/><span className="sr-only">{label}</span>{label === "Cart" && <CartCount/>}
+            </Link>
           ))}
         </div>
+        <nav aria-label="Shop by category" className="shopping-nav">
+          {shopLinks.map(([label,to]) => <Link to={to} key={to}>{label}</Link>)}
+        </nav>
       </div>
     </header>
   );
