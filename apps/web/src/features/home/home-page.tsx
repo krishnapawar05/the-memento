@@ -17,11 +17,16 @@ export function HomePage({content}:{content:HomeContent}) {
       <section className="studio-strip">
         <Sparkles size={26}/>
         <div><h2>AI Product Studio</h2><p>Explore a new style for your photo before you personalise a gift.</p></div>
-        <Link to="/studio" className="ui-button ui-button-light">Open studio <ArrowRight size={16}/></Link>
+        <Link to="/studio" className="ui-button ui-button-light">Create your design <ArrowRight size={16}/></Link>
       </section>
       <section className="how"><h2>How personalisation works</h2>
         <ol><li>Choose a product and size</li><li>Add your photo and customise</li><li>Review your design and order</li></ol>
       </section>
+      <nav aria-label="Shopping help" className="shopping-help">
+        <Link to="/contact">Personalisation support <ArrowRight size={15}/></Link>
+        <Link to="/policies/shipping">Delivery information <ArrowRight size={15}/></Link>
+        <Link to="/account/orders">Track your order <ArrowRight size={15}/></Link>
+      </nav>
       <nav className="studio-links" aria-label="Photography and more">
         <Link to="/photography"><Camera/>Photography services</Link>
         <Link to="/portfolio"><BookImage/>Portfolio</Link>

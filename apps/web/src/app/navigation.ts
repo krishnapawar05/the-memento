@@ -23,7 +23,8 @@ export const mainNavigation = [
 ] as const;
 
 export const footerGroups = [
-  { title: "Photography", links: [
+  { title: "Studio", links: [
+    { label: "Photography services", to: "/photography" },
     { label: "Weddings & celebrations", to: "/photography/weddings" },
     { label: "Couples & family", to: "/photography/family" },
     { label: "Portraits & studio", to: "/photography/portraits" },
@@ -31,18 +32,24 @@ export const footerGroups = [
     { label: "Photography gallery", to: "/gallery" },
     { label: "My Gallery", to: "/account/gallery" },
   ] },
-  { title: "Shop", links: [
+  { title: "Products", links: [
+    { label: "All products", to: "/shop" },
     { label: "Frames", to: "/shop/category/photo-frames" },
     { label: "Photo albums", to: "/shop/category/photo-albums" },
     { label: "Canvas prints", to: "/shop/category/canvas-prints" },
     { label: "Personalised gifts", to: "/shop/category/personalised-gifts" },
     { label: "AI Product Studio", to: "/studio" },
   ] },
-  { title: "Help & information", links: [
+  { title: "Customer service", links: [
+    { label: "Track orders", to: "/account/orders" },
     { label: "Contact & support", to: "/contact" },
     { label: "FAQ", to: "/faq" },
     { label: "Feedback & reviews", to: "/feedback" },
     { label: "About the studio", to: "/about" },
+  ] },
+  { title: "Policies", links: [
+    { label: "Privacy", to: "/policies/privacy" },
+    { label: "Terms", to: "/policies/terms" },
     { label: "Shipping", to: "/policies/shipping" },
     { label: "Refunds", to: "/policies/refunds" },
   ] },

@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button";
 import { apiRequest, ClientApiError } from "@/features/auth/api";
 import { useAuth } from "@/features/auth/auth-context";
 import { formatMoney, type WishlistRow } from "./api";
-import { ProductAssetImage } from "./components";
+import { ListingImage } from "./components";
 
 export function WishlistPage() {
   const { loading, user, csrfToken } = useAuth();
@@ -87,7 +87,7 @@ export function WishlistPage() {
           {items.map((row) => (
             <Card key={row.id} className="shop-card">
               <Link to={`/shop/products/${row.product.slug}`} className="media-tile shop-card-image">
-                {row.product.image && <ProductAssetImage asset={row.product.image.asset} alt={row.product.image.alt} />}
+                {row.product.image && <ListingImage product={row.product}/>}
               </Link>
               <div className="shop-card-body">
                 <p className="eyebrow">{row.product.category.name}</p>

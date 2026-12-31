@@ -44,8 +44,8 @@ function HelpAndNewsletter() {
     <section className="help-section" aria-label="Support and newsletter">
       <div className="shell help-grid">
         <div>
-          <h2>Subscribe to our emails</h2>
-          <p>Get new arrivals and offers by email.</p>
+          <h2>New in the shop</h2>
+          <p>Subscribe for new products and offers. See our <Link className="text-link" to="/policies/privacy">privacy policy</Link>.</p>
           <form onSubmit={subscribe} className="newsletter-form">
             <FormField id="newsletter-email" label="Email address">
               <Input
@@ -101,7 +101,7 @@ export function Footer() {
           </div>
           <div className="footer-bottom">
             <p>{settings?.brandName ?? "THE MEMENTO"} · B2World</p>
-            <nav aria-label="Legal"><Link to="/policies/privacy">Privacy</Link><Link to="/policies/terms">Terms</Link></nav>
+            <Link to="/about">About THE MEMENTO</Link>
           </div>
         </div>
       </div>

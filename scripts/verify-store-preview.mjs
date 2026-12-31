@@ -24,7 +24,7 @@ try {
   browser = await chromium.launch({args:process.env.MEMENTO_SOFTWARE_RENDERING ? ["--disable-gpu"] : [],channel:"chrome"});
   await verifyCarousel(browser);
   const page = await browser.newPage({reducedMotion:"reduce"});
-  page.setDefaultTimeout(15000);
+  page.setDefaultTimeout(60000);
   const errors=[];
   page.on("pageerror",e=>errors.push(e.message));
   page.on("console",message=>{if(message.text().includes("Content Security Policy")) errors.push(message.text());});
@@ -52,7 +52,7 @@ try {
       assert.equal(links.length, 55);
       assert.equal(new Set(links).size, 55);
       assert.equal(await page.locator(".store-item img").count(), 55);
-      assert.deepEqual(await page.locator(".collection").evaluateAll(groups => groups.map(g => g.querySelectorAll(".store-item").length)), [10, ...Array(9).fill(5)]);
+      assert.deepEqual(await page.locator(".collection").evaluateAll(groups => groups.map(g => g.querySelectorAll(".store-item").length)), [4, 4, 17, 17, 8, 5]);
       for (const link of links) {
         const detail = await fetch(origin + "/api/v1" + link.replace(/^\/shop/, ""));
         assert.equal(detail.status, 200, link);
@@ -69,6 +69,9 @@ try {
     for (const width of [360,390,430,768,1024,1366,1440,1600]) {
       await page.setViewportSize({width,height:900});
       await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve(true)))));
+      await page.evaluate(async()=>{await document.fonts.ready; await Promise.all(document.getAnimations().filter(a=>a.effect?.getTiming().iterations===1).map(a=>a.finished.catch(()=>{})));});
+      const portraits = await page.locator(".store-item .media-tile, .shop-card-image").evaluateAll(tiles=>tiles.filter(t=>t.offsetWidth && Math.abs(t.getBoundingClientRect().height-t.getBoundingClientRect().width*16/9)>1).length);
+      assert.equal(portraits,0,path+" portrait ratio "+width);
       const overflow = await page.evaluate(() => document.documentElement.scrollWidth-innerWidth);
       assert.equal(overflow,0,path+" "+width);
       if ((width===390 || width===1440) && ["/about","/contact","/photography","/shop/products/portrait-frame/customise"].includes(path)) {

@@ -14,9 +14,9 @@ type RemoteBanner = {
 };
 
 const defaultSlides = [
-  ["Personalised photo frames", "Moments Worth", "Keeping", "Turn a favourite photo into a frame of your own.", "Shop photo frames", "#photo-frames", "Walnut and brass frames with family and wedding photographs"],
-  ["The wedding collection", "Celebrate Your", "Forever", "Tell your wedding story in a custom album.", "Explore wedding albums", "#photo-albums", "Lay-flat Indian wedding album with portraits and ring photographs"],
-  ["Gifts for every guest", "Make Every", "Celebration Personal", "Personalised return gifts for every guest.", "Plan a bulk order", "#bulk", "Two personalised photo mugs beside a ribbon-wrapped gift"],
+  ["Personalised photo frames", "Moments Worth", "Keeping", "Turn your favourite moments into personalised keepsakes.", "Shop photo frames", "#photo-frames", "Oak frame with three friends on holiday and loose beach prints"],
+  ["The wedding collection", "Celebrate Your", "Forever", "Tell your wedding story in a custom album.", "Explore wedding albums", "#photo-albums", "Open wedding album beside a green photo book and mug"],
+  ["Gifts for every guest", "Make Every", "Celebration Personal", "Personalised return gifts for every guest.", "Plan a bulk order", "#bulk", "A dog portrait printed on a tote and mug"],
 ] as const;
 
 export function Banner() {
@@ -65,6 +65,8 @@ export function Banner() {
     setIndex((i+slides.length)%slides.length);
   }
   const [,,,,,,alt] = slides[index] ?? defaultSlides[0];
+  const base = "/images/discovery/" + (index ? "set"+index : "friends");
+  const widths = index ? [720,1170] : [720,1200,1682];
   return <section className="banner" data-slide={index} aria-label="Product highlights" aria-roledescription="carousel"
     onMouseEnter={() => setHover(true)} onMouseLeave={() => setHover(false)}
     onFocus={event => { if (event.target.matches(":focus-visible") && !event.target.hasAttribute("data-rotation")) setPlaying(false); }}
@@ -76,7 +78,7 @@ export function Banner() {
     }}>
     <div className="banner-copy" aria-live={rotating ? "off" : "polite"}>
       {slides.map(([label,title,accent,detail,action,to],i) => (
-        <div key={i} style={{gridArea:"1 / 1",visibility:i===index?"visible":"hidden"}} aria-hidden={i!==index}>
+        <div key={i} style={{gridArea:"1 / 1",visibility:i===index?"visible":"hidden",opacity:i===index?1:0}} aria-hidden={i!==index}>
       <p className="eyebrow">{label}</p>
       <h1>{title}{accent ? <> <em>{accent}</em></> : null}</h1>
       <p>{detail}</p>
@@ -85,15 +87,18 @@ export function Banner() {
       ))}
     </div>
     <div className="banner-art">
-      <img alt={alt} width={1500} height={750} fetchPriority="high" decoding="async" src={"/images/keepsake"+index+"-900.webp"}
-        srcSet={[480,900,1500].map(w => "/images/keepsake"+index+"-"+w+".webp "+w+"w").join(", ")}
-        sizes="(max-width:700px) 100vw, 65vw"/>
+      <picture>
+        {index > 0 && <source media="(max-width:700px)" srcSet={base+"-mobile.webp"}/>}
+        <img alt={alt} width={1682} height={935} fetchPriority={index === 0 ? "high" : "auto"} decoding="async"
+          src={base+"-720.webp"} srcSet={widths.map(w => base+"-"+w+".webp "+w+"w").join(", ")}
+          sizes="(max-width:700px) 100vw, 63vw"/>
+      </picture>
+    </div>
       <div className="slide-control">
         <button data-rotation aria-label={playing ? "Pause slideshow" : "Play slideshow"} onClick={()=>{setHover(false);setPlaying(!playing);}}>{playing ? <Pause size={15}/> : <Play size={15}/>}</button>
         <button aria-label="Previous banner" onClick={()=>select(index-1)}><ChevronLeft size={19}/></button>
-        {slides.map(([,name],i)=><button key={name} aria-label={"Show slide "+(i+1)} aria-pressed={index===i} onClick={()=>select(i)}><span/></button>)}
+        {slides.map((_,i)=><button key={i} aria-label={"Show slide "+(i+1)} aria-pressed={index===i} onClick={()=>select(i)}><span/></button>)}
         <button aria-label="Next banner" onClick={()=>select(index+1)}><ChevronRight size={19}/></button>
       </div>
-    </div>
   </section>;
 }

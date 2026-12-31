@@ -1,3 +1,4 @@
+import { portraitAssets } from "./portrait-assets";
 import { ArrowUpRight, Heart } from "lucide-react";
 import { Link } from "react-router-dom";
 import { Card } from "@/components/shared/presentation";
@@ -31,6 +32,21 @@ export function ProductAssetImage({
   );
 }
 
+// Portrait shoots are separate from the original detail and print artwork.
+
+export function ListingImage({ product }: { product: Pick<ProductCardDto, "fixture" | "image" | "name"> }) {
+  if (!product.image) return null;
+  const {asset, alt} = product.image;
+  const prefix = "/images/portraits/" + asset.stem + "-";
+  if (!product.fixture || !portraitAssets.has(asset.stem)) {
+    return <ProductAssetImage asset={asset} alt={alt || product.name}/>;
+  }
+  return <img className="portrait-shot" loading="lazy" decoding="async" alt={alt || product.name}
+    width={540} height={960} src={prefix+"540.webp"}
+    srcSet={[360,540,720].map(w=>prefix+w+".webp "+w+"w").join(", ")}
+    sizes="(max-width:659px) 46vw, (max-width:959px) 30vw, (max-width:1439px) 23vw, 18vw"/>;
+}
+
 export function ProductCard({
   product,
   wishlisted,
@@ -48,7 +64,7 @@ export function ProductCard({
     <Card className="shop-card">
       <div className="shop-card-media">
         <Link to={`/shop/products/${product.slug}`} className="media-tile shop-card-image">
-          {product.image && <ProductAssetImage asset={product.image.asset} alt={product.image.alt} />}
+          {product.image && <ListingImage product={product}/>}
         </Link>
         {product.minPriceMinor !== null && product.compareAtPriceMinor && product.compareAtPriceMinor > product.minPriceMinor ? (
           <span className="price-flag">{Math.floor(100*(product.compareAtPriceMinor-product.minPriceMinor)/product.compareAtPriceMinor)}% off</span>

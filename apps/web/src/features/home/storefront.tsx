@@ -1,12 +1,12 @@
 import { useEffect, useRef, useState } from "react";
-import { ArrowUpRight, Heart } from "lucide-react";
+import { ArrowUpRight, ChevronLeft, ChevronRight, Heart } from "lucide-react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { ErrorState, LoadingState, EmptyState } from "@/components/shared/feedback";
 import { Button } from "@/components/ui/button";
 import { apiRequest, ClientApiError } from "@/features/auth/api";
 import { useAuth } from "@/features/auth/auth-context";
 import { addGuestCartItem } from "@/features/commerce/api";
-import { ProductAssetImage } from "@/features/shop/components";
+import { ProductAssetImage, ListingImage } from "@/features/shop/components";
 import { formatMoney, type MediaAssetDto, type ProductCardDto, type WishlistRow } from "@/features/shop/api";
 
 const shortNames: Record<string,string> = {
@@ -43,7 +43,7 @@ function Listing({item, saved, toggle}: {item:Item; saved:boolean; toggle:()=>Pr
   }
   return <article className="store-item">
     <Link to={url} className="item-link">
-      <div className="media-tile">{item.image && <ProductAssetImage asset={item.image.asset} alt="" sizes="(max-width:659px) 46vw, (max-width:959px) 30vw, (max-width:1199px) 23vw, min(18vw, 308px)"/>}</div>
+      <div className="media-tile">{item.image && <ListingImage product={item}/>}</div>
       <h3>{item.name}</h3>
     </Link>
     <button className="save-item" disabled={busy} aria-pressed={saved} aria-label={(saved?"Remove from wishlist: ":"Save to wishlist: ")+item.name} onClick={()=>void act("save")}><Heart size={18} fill={saved?"currentColor":"none"}/></button>
@@ -56,7 +56,7 @@ function Listing({item, saved, toggle}: {item:Item; saved:boolean; toggle:()=>Pr
       <Link to={url} aria-label={(item.variantSummary.sizes[0] || "Info")+" · See sizes for "+item.name} className="size-choice">{item.variantSummary.sizes[0] || "Info"}</Link>
     {sold ? <button className="buy" disabled>Out of stock</button> :
       item.customisable ? <Link className="buy" to={url+"/customise"}>Customise</Link> :
-      item.purchase ? <button className="buy" disabled={busy} onClick={()=>void act("add")}>Add to Cart</button> :
+      item.purchase && item.variantSummary.count === 1 ? <button className="buy" disabled={busy} onClick={()=>void act("add")}>Add to Cart</button> :
       <Link className="buy" to={url}>Choose options</Link>}
     </div>
     {notice && <p role="status">{notice}</p>}
@@ -74,11 +74,11 @@ function TrendingFrame({ item }: { item: Item }) {
   return (
     <section className="trending-frame" aria-labelledby="trending-title">
       <div className="trending-copy">
-        <h2 className="eyebrow" id="trending-title">Trending products</h2>
+        <h2 className="eyebrow" id="trending-title">See it in motion</h2>
         <h3>{item.name}</h3>
         <p>Two childhood photos, joined by a single red thread. See the design in two different keepsakes.</p>
         {item.minPriceMinor !== null && <strong>{formatMoney(item.minPriceMinor, item.currency)}</strong>}
-        <Button asChild><Link to={url}>View frame <ArrowUpRight size={16} /></Link></Button>
+        <Button asChild><Link to={url}>Shop this frame <ArrowUpRight size={16} /></Link></Button>
       </div>
       {clips.map(([stem, label]) => (
         <video key={stem} controls playsInline preload="none" width="576" height="1024"
@@ -139,59 +139,116 @@ export function Storefront() {
     setSaved(current=>remove?current.filter(value=>value!==id):[...current,id]);
   }
   if(failed) return <ErrorState title="Products unavailable" description="Please reload the catalogue." action={<Button onClick={()=>{setFailed(false);setRetry(n=>n+1);}}>Try again</Button>}/>;
-  if(!groups) return <LoadingState label="Loading products…"/>;
+  if(!groups) return <div className="catalogue-loading"><LoadingState label="Loading products…"/></div>;
   if(!groups.length) return <EmptyState title="No products available" description="Please check back later."/>;
   const trendingFrame = groups.find(g => g.slug === "photo-frames")?.products.find(
     p => p.slug === "red-thread-black-frame" && p.trending && p.fixture
   );
   const active = groups.find(group => "#" + group.slug === hash);
-  const divisions: Record<string,string> = {
-    "canvas-prints":"Art & everyday gifts",
-    "collage-frames":"More ways to print",
-  };
-  const visible = active ? [active] : groups;
-  const lowest = Math.min(...groups.flatMap(g=>g.products.map(p=>p.minPriceMinor ?? Infinity)));
-  const sample = groups.some(g=>g.products.some(p=>p.fixture));
+  const items = groups.flatMap(group => group.products);
+  const remaining = new Set(items);
+  function take(matches: (item: Item) => boolean) {
+    const selected = items.filter(item => remaining.has(item) && matches(item));
+    selected.forEach(item => remaining.delete(item));
+    return selected;
+  }
+  const collections = active ? [{title:active.name, products:active.products, to:"/shop/category/"+active.slug}] : [
+    {title:"New arrivals", products:take(p=>p.newArrival), to:"/shop?collection=newArrival"},
+    {title:"Featured picks", products:take(p=>p.featured || p.bestSeller), to:"/shop?collection=featured"},
+    {title:"Personalised gifts", products:take(p=>["photo-mugs","photo-cushions","calendars","wall-art"].includes(p.category.slug)), to:"/shop"},
+    {title:"Frames & wall art", products:take(p=>["photo-frames","collage-frames","canvas-prints"].includes(p.category.slug)), to:"/shop"},
+    {title:"Albums & photo books", products:take(p=>["photo-books","photo-albums"].includes(p.category.slug)), to:"/shop"},
+    {title:"Gifts for every occasion", products:[...remaining], to:"/shop"},
+  ];
   return <>
-    <nav className="campaign-picks" aria-label="Featured categories">
-      {groups.filter(g => ["photo-frames","photo-albums","canvas-prints"].includes(g.slug)).map(group => (
-        <Link key={group.slug} to={"#"+group.slug}>
-          <strong>{shortNames[group.slug] ?? group.name}</strong>
-          <ProductAssetImage asset={group.cover} alt="" sizes="(max-width:700px) 130px, 210px"/>
-        </Link>
-      ))}
-      <Link to="#catalogue" className="campaign-price">Photo<strong>Gifts</strong>
-        {Number.isFinite(lowest) && <><small>{sample ? "Preview from" : "Starting at"}</small><b>{formatMoney(lowest,"INR")}</b></>}
-      </Link>
-    </nav>
+    <CategoryShelf groups={groups}/>
+    <Link className="gifting-campaign" to="#bulk">
+      <img src="/images/keepsake2-900.webp" width={900} height={450} loading="lazy" alt="Matching photo mugs with wrapped gifts"/>
+      <div><span>Weddings &amp; events</span><strong>One gift for every guest</strong></div>
+      <span className="quote-link">Plan a bulk order <ArrowUpRight size={17}/></span>
+    </Link>
     <div className="shell catalogue" id="catalogue">
       <div className="catalogue-heading">
-        <h2>{active?.name ?? "Shop the latest"}</h2>
-        {sample && <p className="preview-note">Preview · Sample products, prices and stock</p>}
-        <Link to="/shop?collection=newArrival">New arrivals <ArrowUpRight size={16} /></Link>
+        <h2>Shop personalised gifts</h2>
+        {items.some(item=>item.fixture) && <p className="preview-note">Preview · Sample products, prices and stock</p>}
       </div>
       <nav aria-label="Product collections" className="category-grid">
+        <Link aria-current={!active ? "true" : undefined} to="#catalogue">All products</Link>
         {groups.map(group=><Link key={group.slug} aria-current={active===group ? "true" : undefined} to={active===group ? "#catalogue" : "#"+group.slug}>
           {shortNames[group.slug] ?? group.name}
         </Link>)}
       </nav>
-      <div className="store-grid">
-        {visible.map(group=><div className="collection" key={group.slug}>
-          {!active && divisions[group.slug] && <div className="range-break">
-            {group.slug === "canvas-prints" && (
-              <Link to="#bulk" className="bulk-poster">
-                <span className="occasions">Weddings &middot; Celebrations &middot; Return gifts</span>
-                <strong>Bulk <em>gifting</em></strong>
-                <span className="quote-link">Request a quote <ArrowUpRight size={17} aria-hidden="true" /></span>
-              </Link>
-            )}
-            <h2>{divisions[group.slug]}</h2>
-          </div>}
-          {group.products.map(item=><Listing key={item.id} item={item} saved={saved.includes(item.id)} toggle={()=>toggle(item.id)}/>)}
-        </div>)}
-      </div>
-      <Link className="view-range all-products" to={active ? "#catalogue" : "/shop"}>View all ({groups.reduce((total,g)=>total+g.products.length,0)})</Link>
+      {collections.filter(section=>section.products.length).map(section=>(
+        <section className="collection" key={section.title}>
+          <div className="catalogue-heading">
+            <h2>{section.title}</h2>
+            <Link to={section.to}>View all <ArrowUpRight size={16}/></Link>
+          </div>
+          <div className="store-grid">
+            {section.products.map(item=><Listing key={item.id} item={item} saved={saved.includes(item.id)} toggle={()=>toggle(item.id)}/>)}
+          </div>
+        </section>
+      ))}
+      <Link className="view-range all-products" to={active ? "#catalogue" : "/shop"}>View all products ({items.length})</Link>
       {trendingFrame && <TrendingFrame item={trendingFrame} />}
     </div>
   </>;
+}
+
+
+function CategoryShelf({ groups }: { groups: Group[] }) {
+  const rail = useRef<HTMLDivElement>(null);
+  const [expanded, setExpanded] = useState(false);
+  const [edges, setEdges] = useState({ first: true, last: false });
+
+  useEffect(() => {
+    const el = rail.current;
+    if (!el) return;
+    function update() {
+      if (!el) return;
+      const first = el.scrollLeft <= 1;
+      const last = el.scrollWidth - el.clientWidth - el.scrollLeft <= 1;
+      setEdges(prev => prev.first === first && prev.last === last ? prev : { first, last });
+    }
+    const observer = new ResizeObserver(update);
+    observer.observe(el);
+    el.addEventListener("scroll", update);
+    update();
+    return () => {
+      observer.disconnect();
+      el.removeEventListener("scroll", update);
+    };
+  }, [groups, expanded]);
+
+  function page(direction: number) {
+    const el = rail.current;
+    if (el) el.scrollBy({ left: direction * el.clientWidth });
+  }
+
+  return <nav className="campaign-picks" aria-labelledby="category-title">
+    <div className="pick-heading">
+      <h2 id="category-title">Shop by Category</h2>
+      <button className="pick-all" aria-controls="pick-list" aria-expanded={expanded}
+        onClick={() => setExpanded(!expanded)}>
+        {expanded ? "Show less" : <>View all<span> categories</span></>}
+      </button>
+      {!expanded && !(edges.first && edges.last) && <>
+        <button aria-label="Previous categories" disabled={edges.first} onClick={() => page(-1)}><ChevronLeft size={20}/></button>
+        <button aria-label="Next categories" disabled={edges.last} onClick={() => page(1)}><ChevronRight size={20}/></button>
+      </>}
+    </div>
+    <div id="pick-list" ref={rail} className={expanded ? "pick-list expanded" : "pick-list"}>
+      {groups.map(({ slug, cover, name }) => {
+        const sizes = "(max-width:600px) 44vw, (max-width:1000px) 30vw, 240px";
+        const base = "/images/discovery/" + cover.stem;
+        return <Link key={slug} to={"/shop/category/" + slug}>
+          {/^(catalog-[0-9]-5)$/.test(cover.stem) ?
+            <img alt="" width={480} height={480} loading="lazy" decoding="async"
+              src={base+"-480.webp"} srcSet={base+"-256.webp 256w, "+base+"-480.webp 480w"} sizes={sizes}/> :
+            <ProductAssetImage asset={cover} alt="" sizes={sizes}/>}
+          <strong>{shortNames[slug] ?? name}</strong>
+        </Link>;
+      })}
+    </div>
+  </nav>;
 }

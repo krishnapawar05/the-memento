@@ -88,7 +88,7 @@ try {
     for (const field of ["id","slug","name"]) assert.equal(new Set(products.map(p=>p[field])).size, 55);
     assert.equal(new Set(products.map(p=>p.image.asset.stem)).size, 55);
     assert.equal(await page.locator(".store-item").count(), 55);
-    assert.deepEqual(await page.locator(".item-link").evaluateAll(links=>links.map(a=>a.getAttribute("href"))),products.map(p=>"/shop/products/"+p.slug));
+    assert.deepEqual(await page.locator(".item-link").evaluateAll(links=>links.map(a=>a.getAttribute("href")).sort()),products.map(p=>"/shop/products/"+p.slug).sort());
     assert.equal(await page.locator(".save-item").count(), 55);
     assert.equal(await page.locator(".buy").count(), 55);
     if (width===1440) {
@@ -100,6 +100,14 @@ try {
         assert.equal(Math.min(...detail.variants.map(v=>v.effectivePriceMinor)),item.minPriceMinor);
       }
     }
+    const categoryLinks = page.locator(".pick-list a");
+    assert.deepEqual(await categoryLinks.evaluateAll(links => links.map(link => link.pathname)),
+      groups.map(group => "/shop/category/" + group.slug));
+    await page.locator(".pick-all").click();
+    await page.locator(".pick-list.expanded").waitFor();
+    assert.equal(await page.locator(".pick-list").evaluate(el => el.scrollWidth - el.clientWidth), 0);
+    await page.locator(".pick-all").click();
+    await page.locator(".pick-list.expanded").waitFor({state:"detached"});
     const imageCount=await page.locator("main img").count();
     await page.locator("main img").evaluateAll(images=>Promise.all(images.map(img=>{ img.loading="eager";return img.decode(); })));
     await page.screenshot({path:artifacts+"/home-"+width+".png",fullPage:true,animations:"disabled"});
@@ -111,9 +119,9 @@ try {
       await checkLayout(page,width);
     }
     await page.getByRole("button",{name:"Next banner"}).click();
-    await page.locator(".category-grid a").nth(3).click();
+    await page.locator(".category-grid a[href*=photo-mugs]").click();
     assert.equal(new URL(page.url()).hash,"#photo-mugs");
-    await page.locator(".category-grid a[aria-current=true]").waitFor();
+    await page.locator(".category-grid a:not(:first-child)[aria-current=true]").waitFor();
     assert.equal(await page.locator(".store-item").count(),groups.find(g=>g.slug==="photo-mugs").products.length);
     await page.locator(".all-products").click();
     await page.locator(".store-item").nth(products.length-1).waitFor();

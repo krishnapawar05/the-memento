@@ -663,3 +663,12 @@ Customer Home follow-up in apps/web/src/styles/campaign.css. Frames, Albums and 
 Implemented in features/home/storefront.tsx, features/shop/components.tsx and styles/campaign.css under apps/web/src. Tall crops clipped products and the narrow four-column grid left large desktop margins. Shared square thumbnails and compact actions now use the catalogue photography. The natural red thread thumbnail excludes a chat overlay. Original files and product data are unchanged. Category covers replace portraits. The catalogue follows the shortcuts, with New arrivals linked in its heading and bulk gifting between collections.
 
 Local Chrome layout checks (artifacts/grid-layout.log) covered home, shop, shop?collection=prints, the heirloom album detail page and signed-out wishlist at 360, 390, 430, 768, 1024, 1366, 1440, 1600 and 1920 px. No document overflow. Home columns in order were 2/2/2/3/4/5/5/5/5 and shop columns were 2/2/2/3/3/4/4/5/5. All 55 preview detail links resolved. Phase 01 interactions and axe passed at the eight required widths before final thumbnail and grid refinements. Type checking, lint and production web build passed with a bundle size warning. Preview imagery includes mockups. Business photography approval remains pending.
+
+
+### Customer storefront • portrait catalogue revision
+
+PRD §§3, 15, 20 and client responsive brief. Implemented locally in web app navigation, home, shop and campaign styles. [Review, file map, eight-width matrix and API evidence](storefront-review.md) · [Asset inventory](portrait-inventory.csv). 55 distinct preview products. Two original photos await native portrait reshoots. Business media approval, physical-device sign-off and deployment pending.
+
+### Upper homepage refinement
+
+PRD §§3, 15, 20 • hero, category photography, navigation and bulk gifting transition implemented in home/banner, home/storefront and campaign.css. [Eight-width evidence and image manifest](storefront-review.md#upper-homepage-refinement). Ten category routes and 55 products verified locally. Physical devices and publication approval pending.

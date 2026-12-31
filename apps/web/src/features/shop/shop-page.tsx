@@ -14,7 +14,7 @@ import {
   type ProductsResponse,
   type WishlistRow,
 } from "./api";
-import { ProductAssetImage, ProductCard } from "./components";
+import { ListingImage, ProductCard } from "./components";
 
 export function ShopPage() {
   const { categorySlug } = useParams();
@@ -383,7 +383,7 @@ export function ShopPage() {
             {recent.map((item) => (
               <Link key={item.id} to={`/shop/products/${item.slug}`} className="shop-recent-card">
                 <div className="media-tile shop-card-image">
-                  {item.image && <ProductAssetImage asset={item.image.asset} alt={item.image.alt} />}
+                  {item.image && <ListingImage product={item}/>}
                 </div>
                 <p className="shop-recent-name">{item.name}</p>
                 <p className="shop-recent-price">{formatMoney(item.minPriceMinor, item.currency)}</p>

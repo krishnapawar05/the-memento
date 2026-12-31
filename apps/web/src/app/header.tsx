@@ -157,29 +157,26 @@ function MobileMenu() {
 }
 
 export function Header() {
-  const { pathname } = useLocation();
   const announcement = useSiteSettings()?.announcement;
   return (
     <header className="site-header store-header">
       <div className="site-announcement">
         {announcement || <><Link to="/studio"><Star size={12} fill="currentColor"/> AI Product Studio</Link>
-          <Link to="/account/orders">Track order</Link><Link to="/contact">Help</Link></>}
+          <Link to="/#bulk">Bulk orders</Link><Link to="/account/orders">Track order</Link><Link to="/contact">Help</Link></>}
       </div>
       <div className="shell header-inner">
         <MobileMenu />
         <Wordmark />
         <nav aria-label="Shop by category" className="shopping-nav">
           <Link to="/shop?collection=newArrival">New arrivals</Link>
-          <Link to="/shop/category/photo-frames">Frames</Link>
-          <Link to="/shop/category/photo-albums">Albums</Link>
-          <Link to="/shop/category/personalised-gifts">Gifts</Link>
-          <Link to="/#bulk">Bulk orders</Link>
+          <Link to="/shop/category/photo-frames">Photo frames</Link>
+          <Link to="/shop/category/photo-albums">Albums &amp; books</Link>
+          <Link to="/shop/category/personalised-gifts">Personalised gifts</Link>
+          <Link to="/shop">All products</Link>
+          <Link to="/photography">Photography</Link>
         </nav>
         <div className="header-actions">
-          <div className="mode-switch">
-            <Link className={pathname.startsWith("/photography") ? "" : "selected"} to="/shop">Shop</Link>
-            <Link className={pathname.startsWith("/photography") ? "selected" : ""} to="/photography">Photography</Link>
-          </div>
+
           <StoreSearch />
           {utilityLinks.map(({ label, to, Icon }) => (
             <Link key={to} to={to} className={"icon-link header-" + label.toLowerCase()} title={label}>
