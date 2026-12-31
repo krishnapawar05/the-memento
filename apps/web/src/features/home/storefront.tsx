@@ -43,7 +43,7 @@ function Listing({item, saved, toggle}: {item:Item; saved:boolean; toggle:()=>Pr
   }
   return <article className="store-item">
     <Link to={url} className="item-link">
-      <div className="media-tile">{item.image && <ProductAssetImage asset={item.image.asset} alt="" sizes="(max-width:679px) 46vw, (max-width:1119px) 30vw, 260px"/>}</div>
+      <div className="media-tile">{item.image && <ProductAssetImage asset={item.image.asset} alt="" sizes="(max-width:659px) 46vw, (max-width:959px) 30vw, (max-width:1199px) 23vw, min(18vw, 308px)"/>}</div>
       <h3>{item.name}</h3>
     </Link>
     <button className="save-item" disabled={busy} aria-pressed={saved} aria-label={(saved?"Remove from wishlist: ":"Save to wishlist: ")+item.name} onClick={()=>void act("save")}><Heart size={18} fill={saved?"currentColor":"none"}/></button>
@@ -154,40 +154,37 @@ export function Storefront() {
   const sample = groups.some(g=>g.products.some(p=>p.fixture));
   return <>
     <nav className="campaign-picks" aria-label="Featured categories">
-      {([["photo-frames","Frames","family"],["photo-albums","Albums","wedding"],["canvas-prints","Canvas","couple"]] as const).map(([slug,name,photo]) =>
-        groups.some(g=>g.slug===slug) && <Link key={slug} to={"#"+slug}>
-          <strong>{name}</strong><img src={"/images/"+photo+"-768.webp"} alt="" width="220" height="240"/>
-        </Link>)}
+      {groups.filter(g => ["photo-frames","photo-albums","canvas-prints"].includes(g.slug)).map(group => (
+        <Link key={group.slug} to={"#"+group.slug}>
+          <strong>{shortNames[group.slug] ?? group.name}</strong>
+          <ProductAssetImage asset={group.cover} alt="" sizes="(max-width:700px) 130px, 210px"/>
+        </Link>
+      ))}
       <Link to="#catalogue" className="campaign-price">Photo<strong>Gifts</strong>
         {Number.isFinite(lowest) && <><small>{sample ? "Preview from" : "Starting at"}</small><b>{formatMoney(lowest,"INR")}</b></>}
       </Link>
     </nav>
-    <Link to="/shop?collection=newArrival" className="new-drop">
-      <img src="/images/studio-1200.webp" loading="lazy" alt=""/>
-      <strong>new arrivals</strong><span>Shop new collection</span>
-    </Link>
-    <section className="style-guide shell"><h2>Shop by <em>style</em></h2>
-      <div>{groups.slice(0,4).map(g=><Link to={"#"+g.slug} key={g.slug}>
-        <ProductAssetImage asset={g.cover} alt="" sizes="(max-width:600px) 44vw, 260px"/>{shortNames[g.slug] ?? g.name}
-      </Link>)}</div>
-    </section>
-    <Link to="#bulk" className="bulk-poster">
-      <span className="occasions">Weddings &middot; Celebrations &middot; Return gifts</span>
-      <strong>Bulk <em>gifting</em></strong>
-      <span className="quote-link">Request a quote <ArrowUpRight size={17} aria-hidden="true" /></span>
-    </Link>
     <div className="shell catalogue" id="catalogue">
-      <h2>{active?.name ?? "Shop the latest"}</h2>
+      <div className="catalogue-heading">
+        <h2>{active?.name ?? "Shop the latest"}</h2>
+        {sample && <p className="preview-note">Preview · Sample products, prices and stock</p>}
+        <Link to="/shop?collection=newArrival">New arrivals <ArrowUpRight size={16} /></Link>
+      </div>
       <nav aria-label="Product collections" className="category-grid">
         {groups.map(group=><Link key={group.slug} aria-current={active===group ? "true" : undefined} to={active===group ? "#catalogue" : "#"+group.slug}>
           {shortNames[group.slug] ?? group.name}
         </Link>)}
       </nav>
-      {sample && <p className="preview-note">Preview · Sample products, prices and stock</p>}
       <div className="store-grid">
         {visible.map(group=><div className="collection" key={group.slug}>
           {!active && divisions[group.slug] && <div className="range-break">
-            <Link className="view-range" to="/shop">View all products</Link>
+            {group.slug === "canvas-prints" && (
+              <Link to="#bulk" className="bulk-poster">
+                <span className="occasions">Weddings &middot; Celebrations &middot; Return gifts</span>
+                <strong>Bulk <em>gifting</em></strong>
+                <span className="quote-link">Request a quote <ArrowUpRight size={17} aria-hidden="true" /></span>
+              </Link>
+            )}
             <h2>{divisions[group.slug]}</h2>
           </div>}
           {group.products.map(item=><Listing key={item.id} item={item} saved={saved.includes(item.id)} toggle={()=>toggle(item.id)}/>)}

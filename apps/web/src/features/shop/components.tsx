@@ -51,7 +51,7 @@ export function ProductCard({
           {product.image && <ProductAssetImage asset={product.image.asset} alt={product.image.alt} />}
         </Link>
         {product.minPriceMinor !== null && product.compareAtPriceMinor && product.compareAtPriceMinor > product.minPriceMinor ? (
-          <span className="price-flag">{Math.floor(100*(1-product.minPriceMinor/product.compareAtPriceMinor))}% off</span>
+          <span className="price-flag">{Math.floor(100*(product.compareAtPriceMinor-product.minPriceMinor)/product.compareAtPriceMinor)}% off</span>
         ) : null}
         {onToggleWishlist && (
           <button
@@ -78,7 +78,7 @@ export function ProductCard({
             {product.fixture ? "Example " : ""}
             {formatMoney(product.minPriceMinor, product.currency)}
           </span>
-          {product.compareAtPriceMinor !== null && (
+          {product.compareAtPriceMinor !== null && product.minPriceMinor !== null && product.compareAtPriceMinor > product.minPriceMinor && (
             <del>{formatMoney(product.compareAtPriceMinor, product.currency)}</del>
           )}
         </div>
